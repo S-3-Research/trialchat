@@ -29,6 +29,9 @@ type RawToolCallPart = {
   toolCallId?: string;
   args?: Record<string, unknown>;
   result?: unknown;
+  // Full trial_search result (the agent sends the model a trimmed copy as
+  // `result`); absent on older threads, which carry the full data in `result`.
+  artifact?: unknown;
   status?: { type: string };
 };
 
@@ -180,7 +183,7 @@ export function TrialSearchChatBridge() {
         const key = part.toolCallId ? `${threadKey}:${part.toolCallId}` : "";
         if (!key || processedRef.current.has(key)) continue;
 
-        const result = parseResult(part.result);
+        const result = parseResult(part.artifact ?? part.result);
         if (!result || result.success === false || !result.trials) continue;
 
         const criteria = argsToCriteria(part.args ?? {});

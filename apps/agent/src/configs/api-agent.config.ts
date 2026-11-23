@@ -8,8 +8,33 @@ import { toolPresets } from "../tools/registry.js";
 export const apiAgentConfig = {
   model: process.env.AGENT_MODEL ?? "gpt-5.6-terra",
   temperature: 0.3,
+  // Default (medium) reasoning made each api_agent model call take 7-10s;
+  // trial matching is mostly argument extraction + summarization.
+  reasoningEffort: (process.env.AGENT_REASONING_EFFORT ?? "low") as
+    | "minimal"
+    | "low"
+    | "medium"
+    | "high",
+  // Summarizing a search result for the chat is near-templated (the Trial
+  // Panel shows the results), so skip most reasoning on that call.
+  followUpReasoningEffort: (process.env.AGENT_FOLLOWUP_REASONING_EFFORT ?? "minimal") as
+    | "minimal"
+    | "low"
+    | "medium"
+    | "high",
   prompt:
     SYSTEM_PROMPT +
+    `\n\nAfter a NEW \`trial_search\` returns, reply with exactly one short
+sentence in this shape (in the user's language), then stop:
+"I found <total> trials matching <applied_filters> — see the Trial Panel to
+review them."
+Use \`total\` from the tool result when present, otherwise \`count\`.
+Include EVERY filter in \`applied_filters\` exactly as given (you may
+translate it into the user's language, but never drop, add, or reorder a
+filter). If the
+result has zero trials, say so in one sentence and suggest broadening the
+location or condition. Do not list or describe individual trials unless the
+user asked about specific trials.` +
     `\n\nIf the trial-search context has no \`results\` but does have one or
 more \`selectedTrials\` (the user pinned specific trial(s) from the Trial
 Panel, shown as "Re: <title>" pills on their message), treat the user's

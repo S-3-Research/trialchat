@@ -39,6 +39,10 @@ export type AgentTool<TArgs = any> = {
   activityLabel?: string;
   schema: z.ZodType<TArgs>;
   execute: (args: TArgs) => Promise<unknown>;
+  // Optional model-facing projection of `execute`'s result. When set, the
+  // model only sees this (smaller) value as the ToolMessage `content`, and
+  // the full result travels as the UI-only ToolMessage `artifact`.
+  toModelContent?: (result: unknown, args: TArgs) => unknown;
 };
 
 /** Every tool implementation the agent knows about, keyed for reuse in presets/configs. */

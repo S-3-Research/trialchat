@@ -29,6 +29,12 @@ import { modelParams } from "../lib/model-params.js";
 export type AgentNodeConfig = {
   model?: string;
   temperature?: number;
+  // OpenAI reasoning effort for reasoning models; omit to use the model's
+  // default (medium for gpt-5 family).
+  reasoningEffort?: "minimal" | "low" | "medium" | "high";
+  // Reasoning effort for model calls made AFTER a tool result comes back
+  // (i.e. summarizing results). Defaults to `reasoningEffort`.
+  followUpReasoningEffort?: "minimal" | "low" | "medium" | "high";
   prompt: string;
   tools?: AgentTool[];
   // Caps how many times a single tool name may be *invoked* (not just
@@ -65,17 +71,35 @@ export function createAgentNode(config: AgentNodeConfig) {
   // `reasoning`/`useResponsesApi` are silently ignored for non-reasoning
   // models, so this only takes effect when `config.model` is a reasoning
   // model (e.g. gpt-5-mini) — see configs/*.config.ts.
-  const base = new ChatOpenAI({
-    ...modelParams(config.model ?? "gpt-5-mini", config.temperature ?? 0.3),
-    useResponsesApi: true,
-    reasoning: { summary: "detailed" },
-  });
+  const makeModel = (effort?: AgentNodeConfig["reasoningEffort"]) =>
+    new ChatOpenAI({
+      ...modelParams(config.model ?? "gpt-5-mini", config.temperature ?? 0.3),
+      useResponsesApi: true,
+      reasoning: { summary: "detailed", ...(effort ? { effort } : {}) },
+    });
+  const base = makeModel(config.reasoningEffort);
+  const followUpBase =
+    config.followUpReasoningEffort && config.followUpReasoningEffort !== config.reasoningEffort
+      ? makeModel(config.followUpReasoningEffort)
+      : base;
   return async function agentNode(state: AgentStateType) {
     const frozen = isFrozenScope(state.contextScope);
-    const langChainTools = toolsForTrialScope(agentTools, state.contextScope).map((t) =>
-      makeLangChainTool(t.execute, { name: t.name, description: t.description, schema: t.schema })
-    );
-    const model = langChainTools.length ? base.bindTools(langChainTools, { parallel_tool_calls: true }) : base;
+    const langChainTools = toolsForTrialScope(agentTools, state.contextScope).map((t) => {
+      const toModelContent = t.toModelContent;
+      return toModelContent
+        ? makeLangChainTool(
+            async (args: unknown) => {
+              const full = await t.execute(args);
+              return [JSON.stringify(toModelContent(full, args)), full];
+            },
+            { name: t.name, description: t.description, schema: t.schema, responseFormat: "content_and_artifact" }
+          )
+        : makeLangChainTool(t.execute, { name: t.name, description: t.description, schema: t.schema });
+    });
+    const bind = (m: ChatOpenAI) =>
+      langChainTools.length ? m.bindTools(langChainTools, { parallel_tool_calls: true }) : m;
+    const model = bind(base);
+    const followUpModel = followUpBase === base ? model : bind(followUpBase);
     const toolsByName = new Map(langChainTools.map((t) => [t.name, t]));
     const messages: Array<{ role: "system"; content: string } | AgentStateType["messages"][number]> = [
       { role: "system" as const, content: config.prompt },
@@ -178,7 +202,7 @@ conversation (not just the first):
       );
       newMessages.push(...toolMessages);
 
-      response = (await model.invoke([...messages, ...newMessages])) as AIMessage;
+      response = (await followUpModel.invoke([...messages, ...newMessages])) as AIMessage;
       newMessages.push(response);
     }
 

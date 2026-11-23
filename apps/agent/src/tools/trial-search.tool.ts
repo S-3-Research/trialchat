@@ -124,6 +124,12 @@ const trialSearchSchema = z.object({
     .array(z.enum(INTERVENTION_TYPES))
     .optional()
     .describe("List of preferred intervention types for the clinical trials."),
+  overall_status: z
+    .enum(["recruiting", "not_recruiting"])
+    .optional()
+    .describe(
+      "The preferred status of the clinical trial, select from 'recruiting' and 'not_recruiting'."
+    ),
   phases: z
     .array(z.enum(PHASES))
     .optional()
@@ -165,6 +171,7 @@ type RawMatchedTrial = {
     id?: string;
     title?: string;
     recruitment_status?: string;
+    overall_status?: string;
     conditions?: string[];
     phases?: string[];
     intervention_types?: string[];
@@ -194,6 +201,7 @@ function flattenTrial(raw: RawMatchedTrial) {
     id: ct.id,
     title: ct.title,
     recruitment_status: ct.recruitment_status,
+    overall_status: ct.overall_status,
     conditions: ct.conditions,
     phases: ct.phases,
     intervention_types: ct.intervention_types,
@@ -283,7 +291,93 @@ async function searchTrials(args: TrialSearchArgs) {
   }
 }
 
+const MAX_MODEL_ELIGIBILITY_CHARS = 300;
+
+/**
+ * Compact view of a search result for the model. The full result (links,
+ * full eligibility text, every match report) still reaches the web app via
+ * the ToolMessage artifact for the Trial Panel; the model only needs enough
+ * to confirm the search and answer brief follow-ups. Trimming this cuts the
+ * second api_agent model call's input roughly in half.
+ */
+const PHASE_LABELS: Record<(typeof PHASES)[number], string> = {
+  na: "N/A",
+  early_phase1: "Early Phase 1",
+  phase1: "Phase 1",
+  phase2: "Phase 2",
+  phase3: "Phase 3",
+  phase4: "Phase 4",
+};
+
+function formatDate(y?: number, m?: number, d?: number) {
+  if (!y) return undefined;
+  return [y, m && String(m).padStart(2, "0"), d && String(d).padStart(2, "0")].filter(Boolean).join("-");
+}
+
+/**
+ * Every filter actually sent to the API, as one human-readable string, so
+ * the (minimal-reasoning) summary call can echo it verbatim instead of
+ * reconstructing it — and can't silently drop one.
+ */
+export function formatAppliedFilters(args: TrialSearchArgs): string {
+  const parts: string[] = [];
+  if (args.conditions?.length) parts.push(args.conditions.join(" / "));
+  if (args.age != null) parts.push(`age ${args.age}`);
+  if (args.min_age != null && args.max_age != null) parts.push(`ages ${args.min_age}-${args.max_age}`);
+  else if (args.min_age != null) parts.push(`age ${args.min_age}+`);
+  else if (args.max_age != null) parts.push(`age up to ${args.max_age}`);
+  if (args.sex && args.sex !== "all") parts.push(args.sex);
+  const place = [args.street, args.city, args.county, args.state, args.zipcode, args.country]
+    .filter(Boolean)
+    .join(", ") || (args.lat != null && args.lon != null ? `${args.lat}, ${args.lon}` : "");
+  if (place) {
+    parts.push(args.pref_distance != null ? `within ${args.pref_distance} miles of ${place}` : `near ${place}`);
+  } else if (args.pref_distance != null) {
+    parts.push(`within ${args.pref_distance} miles`);
+  }
+  if (args.drive_duration != null) parts.push(`within ${args.drive_duration} h drive`);
+  if (args.overall_status) parts.push(args.overall_status === "recruiting" ? "recruiting" : "not recruiting");
+  if (args.phases?.length) parts.push(args.phases.map((p) => PHASE_LABELS[p]).join(" / "));
+  if (args.intervention_types?.length)
+    parts.push(`intervention: ${args.intervention_types.map((t) => t.replace(/_/g, " ")).join(" / ")}`);
+  const start = formatDate(args.start_year, args.start_month, args.start_day);
+  const end = formatDate(args.end_year, args.end_month, args.end_day);
+  if (start) parts.push(`starting from ${start}`);
+  if (end) parts.push(`ending by ${end}`);
+  return parts.join(" · ");
+}
+
+function toModelContent(result: unknown, args: TrialSearchArgs) {
+  const r = result as Awaited<ReturnType<typeof searchTrials>>;
+  if (!r.success || !("trials" in r) || !r.trials) return r;
+  return {
+    ...r,
+    applied_filters: formatAppliedFilters(args),
+    trials: r.trials.map((t) => {
+      const unmet = (t.reports ?? []).filter((rep) => !rep.result).map((rep) => rep.result_text);
+      const eligibility = t.eligibility_summary;
+      return {
+        id: t.id,
+        title: t.title,
+        status: t.overall_status ?? t.recruitment_status,
+        phases: t.phases,
+        conditions: t.conditions,
+        intervention_types: t.intervention_types,
+        min_age: t.min_age,
+        max_age: t.max_age,
+        locations: t.locations,
+        eligibility:
+          eligibility && eligibility.length > MAX_MODEL_ELIGIBILITY_CHARS
+            ? eligibility.slice(0, MAX_MODEL_ELIGIBILITY_CHARS) + "…"
+            : eligibility,
+        ...(unmet.length ? { unmet_criteria: unmet } : {}),
+      };
+    }),
+  };
+}
+
 export const trialSearchTool: AgentTool<TrialSearchArgs> = {
+  toModelContent,
   name: "trial_search",
   activityLabel: "Searching clinical trials",
   description:
