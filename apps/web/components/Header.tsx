@@ -26,7 +26,7 @@ export default function Header() {
 
   return (
     <>
-    <header className="flex-none px-0 py-4 flex items-center justify-between mx-auto max-w-7xl w-[95%] z-50 transition-all duration-300 ease-in-out">
+    <header className="flex-none px-0 pt-4 md:pt-6 pb-4 flex items-center justify-between mx-auto max-w-7xl w-[95%] z-50 transition-all duration-300 ease-in-out">
       {/* Left: Logo Area */}
       <div className="flex items-center gap-3">
         <Link href="/" className="flex items-center gap-3 group">

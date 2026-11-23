@@ -1,14 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { MATCH_PROFILE_KEY, readMatchProfile, type MatchProfile } from "@/lib/matchProfile";
 
-const MATCH_PROFILE_KEY = "match_profile_data";
-
-export interface MatchProfile {
-  age: string;
-  gender: string;
-  zipcode: string;
-}
+export type { MatchProfile };
 
 interface MatchProfileModalProps {
   onConfirm: (profile: MatchProfile, message: string) => void;
@@ -30,18 +25,11 @@ export function MatchProfileModal({ onConfirm, onClose }: MatchProfileModalProps
 
   // Pre-fill from localStorage
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const stored = localStorage.getItem(MATCH_PROFILE_KEY);
-    if (stored) {
-      try {
-        const profile = JSON.parse(stored) as MatchProfile;
-        if (profile.age) setAge(profile.age);
-        if (profile.gender) setGender(profile.gender);
-        if (profile.zipcode) setZipcode(profile.zipcode);
-      } catch {
-        // ignore
-      }
-    }
+    const profile = readMatchProfile();
+    if (!profile) return;
+    if (profile.age) setAge(profile.age);
+    if (profile.gender) setGender(profile.gender);
+    if (profile.zipcode) setZipcode(profile.zipcode);
   }, []);
 
   const validate = (): boolean => {

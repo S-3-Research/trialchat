@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useAui } from "@assistant-ui/react";
 import { Search } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchCriteria, TrialSearchSort } from "@/lib/types/trialSearch";
+import { US_STATES, toStateCode } from "@/lib/usLocations";
+import { readMatchProfile } from "@/lib/matchProfile";
 
 /**
  * Inline "start a search" form shown in the Trial Panel's empty state —
@@ -47,12 +49,22 @@ const RECRUITING_OPTIONS = [
 ] as const;
 const AGE_MIN = 0;
 const AGE_MAX = 120;
+const CONDITION_PRESETS = ["Alzheimer's disease", "Mild cognitive impairment"] as const;
+const RADIUS_OPTIONS = [25, 50, 100, 200] as const;
+
+// Every field title sits in an identical 24px row (tall enough for the Age
+// mode toggle) with the same 6px gap to its control, so spacing is uniform.
+const LABEL_TEXT_CLS = "text-sm font-medium text-slate-700 dark:text-slate-200";
+const LABEL_ROW_CLS = "flex items-center justify-between h-6 mb-1.5";
+const LABEL_CLS = `${LABEL_ROW_CLS} ${LABEL_TEXT_CLS}`;
+const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
+const SELECT_CLS = FIELD_CLS.replace("px-4", "pl-3 pr-8");
 
 /** Builds one natural-language sentence summarizing whichever filters were filled in — the shortest path to "send the full filter content to chat". */
 function buildTrialSearchMessage(criteria: TrialSearchCriteria, sort: TrialSearchSort): string {
     const parts: string[] = [];
     if (criteria.conditions?.length) parts.push(`for ${criteria.conditions.join(", ")}`);
-    const loc = [criteria.city, criteria.state].filter(Boolean).join(", ");
+    const loc = [criteria.city, criteria.state, criteria.zipcode].filter(Boolean).join(", ");
     if (loc) parts.push(criteria.pref_distance ? `within ${criteria.pref_distance} miles of ${loc}` : `near ${loc}`);
     if (criteria.sex && criteria.sex !== "all") parts.push(`for a ${criteria.sex} patient`);
     if (criteria.age !== undefined) parts.push(`age ${criteria.age}`);
@@ -84,18 +96,54 @@ export function TrialSearchStartForm({
     const aui = useAui();
     const { updateTrialSearch } = useTrialSearch();
     const c = initialCriteria ?? {};
-    const [conditions, setConditions] = useState(c.conditions?.join(", ") ?? "");
+    // New searches start with the site's core condition pre-filled (same
+    // default as the home-page Match modal), so the form is ready to submit.
+    const [conditions, setConditions] = useState(
+        c.conditions?.join(", ") ?? (mode === "new" ? CONDITION_PRESETS[0] : "")
+    );
     const [city, setCity] = useState(c.city ?? "");
-    const [state, setState] = useState(c.state ?? "");
+    const [zipcode, setZipcode] = useState(c.zipcode ?? "");
+    const [state, setState] = useState(toStateCode(c.state) ?? c.state ?? "");
     const [radius, setRadius] = useState(c.pref_distance !== undefined ? String(c.pref_distance) : "");
     const [sex, setSex] = useState<TrialSearchCriteria["sex"]>(c.sex ?? "all");
-    const [ageMode, setAgeMode] = useState<"range" | "exact">(c.age !== undefined ? "exact" : "range");
+    const [ageMode, setAgeMode] = useState<"range" | "exact">(
+        c.age === undefined && (c.min_age !== undefined || c.max_age !== undefined) ? "range" : "exact"
+    );
     const [exactAge, setExactAge] = useState(c.age !== undefined ? String(c.age) : "");
     const [minAge, setMinAge] = useState(c.min_age ?? AGE_MIN);
     const [maxAge, setMaxAge] = useState(c.max_age ?? AGE_MAX);
     const [recruiting, setRecruiting] = useState<"all" | "recruiting">(c.recruitingStatus === "recruiting" ? "recruiting" : "all");
     const [interventionTypes, setInterventionTypes] = useState<string[]>(c.intervention_types ?? []);
     const [sort, setSort] = useState<TrialSearchSort>(initialSort ?? "relevance");
+
+    // New searches pre-fill age / sex / ZIP from the profile saved by the
+    // home-page Match modal. Read after mount (localStorage isn't available
+    // during SSR), and only for fields the caller didn't already provide.
+    useEffect(() => {
+        if (mode !== "new") return;
+        const profile = readMatchProfile();
+        if (!profile) return;
+        if (c.age === undefined && c.min_age === undefined && c.max_age === undefined && /^\d+$/.test(profile.age?.trim() ?? "")) {
+            setAgeMode("exact");
+            setExactAge(profile.age.trim());
+        }
+        if (!c.sex && (profile.gender === "male" || profile.gender === "female")) setSex(profile.gender);
+        const zip = profile.zipcode?.trim().slice(0, 5);
+        if (!c.zipcode && zip && /^\d{5}$/.test(zip)) setZipcode(zip);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time pre-fill on mount
+    }, []);
+
+    const cityListId = useId();
+    const stateEntry = US_STATES.find((s) => s.code === state);
+    const conditionList = conditions.split(",").map((x) => x.trim()).filter(Boolean);
+    const hasCondition = (preset: string) => conditionList.some((x) => x.toLowerCase() === preset.toLowerCase());
+    const toggleConditionPreset = (preset: string) =>
+        setConditions(
+            (hasCondition(preset)
+                ? conditionList.filter((x) => x.toLowerCase() !== preset.toLowerCase())
+                : [...conditionList, preset]
+            ).join(", ")
+        );
 
     const toggleInterventionType = (v: string) =>
         setInterventionTypes((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]));
@@ -106,6 +154,7 @@ export function TrialSearchStartForm({
     const criteria: TrialSearchCriteria = {
         conditions: conditions ? conditions.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
         city: city || undefined,
+        zipcode: zipcode || undefined,
         state: state || undefined,
         pref_distance: radius ? Number(radius) : undefined,
         sex,
@@ -116,7 +165,12 @@ export function TrialSearchStartForm({
         intervention_types: interventionTypes.length ? interventionTypes : undefined,
     };
 
-    const canSubmit = mode === "refine" || Boolean(conditions || city);
+    // Only a condition is required for a new search; location is optional
+    // (the API then searches nationwide). Refining has no required fields.
+    const canSubmit = mode === "refine" || conditionList.length > 0;
+    const requiredMark = mode === "new" ? (
+        <span aria-hidden="true" className="ml-0.5 text-blue-600 dark:text-blue-400">*</span>
+    ) : null;
 
     const handleSubmit = () => {
         if (!canSubmit) return;
@@ -149,90 +203,53 @@ export function TrialSearchStartForm({
         // call site, make sure its immediate parent has a definite height.
         <div className="h-full flex flex-col">
             <div className="relative flex-1 min-h-0">
-                <div className="absolute inset-0 overflow-y-auto sidebar-scrollbar pl-2 pr-2 pt-2 pb-2">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4 pb-2">
-
-            <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                    Condition(s)
-                </label>
-                <input
-                    type="text"
-                    value={conditions}
-                    onChange={(e) => setConditions(e.target.value)}
-                    placeholder="e.g. Alzheimer's disease"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-                />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-                <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                        City
-                    </label>
-                    <input
-                        type="text"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="e.g. San Diego"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-                    />
-                </div>
-                <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                        State
-                    </label>
-                    <input
-                        type="text"
-                        value={state}
-                        onChange={(e) => setState(e.target.value)}
-                        placeholder="e.g. CA"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-                <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                        Radius (mi)
-                    </label>
-                    <input
-                        type="number"
-                        value={radius}
-                        onChange={(e) => setRadius(e.target.value)}
-                        placeholder="e.g. 50"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-                    />
-                </div>
-                <div>
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                        Sort
-                    </label>
-                    <select
-                        value={sort}
-                        onChange={(e) => setSort(e.target.value as TrialSearchSort)}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-                    >
-                        <option value="relevance">Relevance</option>
-                        <option value="distance">Distance</option>
-                    </select>
-                </div>
-            </div>
+                <div className="absolute inset-y-0 -inset-x-2 overflow-y-auto sidebar-scrollbar px-2 pt-2 pb-2">
+                <div className="flex flex-col gap-5 pb-2">
 
             <div>
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                    Sex
-                </label>
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Sex">
+                <label className={LABEL_CLS}><span>Condition(s){requiredMark}</span></label>
+                <div className="rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 focus-within:border-blue-400 dark:focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:focus-within:ring-blue-500/30 transition-all">
+                    <input
+                        type="text"
+                        value={conditions}
+                        onChange={(e) => setConditions(e.target.value)}
+                        placeholder="e.g. Alzheimer's disease"
+                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap gap-1.5 px-3 pb-2">
+                        {CONDITION_PRESETS.map((preset) => {
+                            const on = hasCondition(preset);
+                            return (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() => toggleConditionPreset(preset)}
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium border transition-colors ${on
+                                        ? "border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300"
+                                        : "border-blue-200 dark:border-blue-500/30 text-slate-600 dark:text-slate-300 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
+                                        }`}
+                                >
+                                    {on ? "✓ " : "+ "}{preset}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-3 gap-y-5">
+            <div>
+                <label className={LABEL_CLS}>Sex</label>
+                <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Sex">
                     {SEX_OPTIONS.map((opt) => {
                         const checked = sex === opt.value;
                         return (
                             <label
                                 key={opt.value}
-                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-sm font-medium transition-all cursor-pointer ${checked
-                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/10"
-                                    : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
+                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-[15px] transition-all cursor-pointer ${checked
+                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300 shadow-sm shadow-blue-500/10"
+                                    : "border border-transparent bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
                                     }`}
                             >
                                 <input
@@ -251,60 +268,28 @@ export function TrialSearchStartForm({
             </div>
 
             <div>
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                    Recruitment status
-                </label>
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Recruitment status">
-                    {RECRUITING_OPTIONS.map((opt) => {
-                        const checked = recruiting === opt.value;
-                        return (
-                            <label
-                                key={opt.value}
-                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-sm font-medium transition-all cursor-pointer ${checked
-                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/10"
-                                    : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
-                                    }`}
-                            >
-                                <input
-                                    type="checkbox"
-                                    role="radio"
-                                    aria-checked={checked}
-                                    checked={checked}
-                                    onChange={() => setRecruiting(opt.value)}
-                                    className="shrink-0 w-4 h-4 rounded accent-blue-600"
-                                />
-                                {opt.label}
-                            </label>
-                        );
-                    })}
-                </div>
-            </div>
-
-            <div>
-                <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                        Age
-                    </label>
+                <div className={LABEL_ROW_CLS}>
+                    <label className={LABEL_TEXT_CLS}>Age</label>
                     <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-[11px] font-semibold">
                         <button
                             type="button"
-                            onClick={() => setAgeMode("range")}
-                            className={`px-2.5 py-1 transition-colors ${ageMode === "range"
-                                ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                                : "bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
-                                }`}
-                        >
-                            Range
-                        </button>
-                        <button
-                            type="button"
                             onClick={() => setAgeMode("exact")}
-                            className={`px-2.5 py-1 transition-colors border-l border-slate-200 dark:border-slate-700 ${ageMode === "exact"
+                            className={`px-2.5 py-1 transition-colors ${ageMode === "exact"
                                 ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
-                                : "bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
+                                : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
                                 }`}
                         >
                             Exact
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setAgeMode("range")}
+                            className={`px-2.5 py-1 transition-colors border-l border-slate-200 dark:border-slate-700 ${ageMode === "range"
+                                ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
+                                : "bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
+                                }`}
+                        >
+                            Range
                         </button>
                     </div>
                 </div>
@@ -317,15 +302,14 @@ export function TrialSearchStartForm({
                         value={exactAge}
                         onChange={(e) => setExactAge(e.target.value)}
                         placeholder="e.g. 65"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
+                        className={FIELD_CLS}
                     />
                 ) : (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 pt-3 pb-2">
-                        <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2 tabular-nums">
-                            <span>{minAge}{minAge === AGE_MIN ? "" : " yrs"}</span>
-                            <span>{maxAge >= AGE_MAX ? `${AGE_MAX}+` : maxAge} yrs</span>
-                        </div>
-                        <div className="dual-range-slider">
+                    // Single row (min · slider · max) with the same border/padding
+                    // as the exact input, so switching modes keeps the height.
+                    <div className="flex items-center gap-3 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-sm text-slate-800 dark:text-slate-100 tabular-nums">
+                        <span className="shrink-0 w-6 text-right">{minAge}</span>
+                        <div className="dual-range-slider flex-1">
                             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-slate-200 dark:bg-slate-700" />
                             <div
                                 className="absolute top-1/2 -translate-y-1/2 h-1 rounded-full bg-blue-500"
@@ -351,25 +335,115 @@ export function TrialSearchStartForm({
                                 aria-label="Maximum age"
                             />
                         </div>
+                        <span className="shrink-0 w-14">{maxAge >= AGE_MAX ? `${AGE_MAX}+` : maxAge} yrs</span>
                     </div>
                 )}
             </div>
+            </div>
 
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5">
+                <div>
+                    <label className={LABEL_CLS}>State</label>
+                    <select value={state} onChange={(e) => setState(e.target.value)} className={SELECT_CLS}>
+                        <option value="">Any state</option>
+                        {state && !stateEntry && <option value={state}>{state}</option>}
+                        {US_STATES.map((s) => (
+                            <option key={s.code} value={s.code}>{s.name}</option>
+                        ))}
+                    </select>
+                </div>
+                <div>
+                    <label className={LABEL_CLS}>City</label>
+                    <input
+                        type="text"
+                        list={cityListId}
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder={stateEntry ? "Pick or type" : "e.g. San Diego"}
+                        className={FIELD_CLS}
+                    />
+                    <datalist id={cityListId}>
+                        {stateEntry?.cities.map((name) => <option key={name} value={name} />)}
+                    </datalist>
+                </div>
+                <div>
+                    <label className={LABEL_CLS}>ZIP code</label>
+                    <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="postal-code"
+                        value={zipcode}
+                        onChange={(e) => setZipcode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                        placeholder="e.g. 92130"
+                        className={FIELD_CLS}
+                    />
+                </div>
+                <div>
+                    <label className={LABEL_CLS}>Radius</label>
+                    <select value={radius} onChange={(e) => setRadius(e.target.value)} className={SELECT_CLS}>
+                        <option value="">Any distance</option>
+                        {radius && !RADIUS_OPTIONS.some((r) => String(r) === radius) && (
+                            <option value={radius}>{radius} mi</option>
+                        )}
+                        {RADIUS_OPTIONS.map((r) => (
+                            <option key={r} value={String(r)}>{r} mi</option>
+                        ))}
+                    </select>
+                </div>
+            </div>
 
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5">
+                <div className="col-span-2">
+                    <label className={LABEL_CLS}>Recruitment status</label>
+                    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Recruitment status">
+                        {RECRUITING_OPTIONS.map((opt) => {
+                            const checked = recruiting === opt.value;
+                            return (
+                                <label
+                                    key={opt.value}
+                                    className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-[15px] transition-all cursor-pointer ${checked
+                                        ? "border border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300 shadow-sm shadow-blue-500/10"
+                                        : "border border-transparent bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
+                                        }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        role="radio"
+                                        aria-checked={checked}
+                                        checked={checked}
+                                        onChange={() => setRecruiting(opt.value)}
+                                        className="shrink-0 w-4 h-4 rounded accent-blue-600"
+                                    />
+                                    {opt.label}
+                                </label>
+                            );
+                        })}
+                    </div>
+                </div>
+                <div className="col-span-2">
+                    <label className={LABEL_CLS}>Sort</label>
+                    <select
+                        value={sort}
+                        onChange={(e) => setSort(e.target.value as TrialSearchSort)}
+                        className={SELECT_CLS}
+                    >
+                        <option value="relevance">Relevance</option>
+                        <option value="distance">Distance</option>
+                    </select>
+                </div>
+            </div>
 
-            <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                    Intervention type
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div>
+                <label className={LABEL_CLS}>Intervention type</label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
                     {INTERVENTION_TYPE_OPTIONS.map((opt) => {
                         const checked = interventionTypes.includes(opt.value);
                         return (
                             <label
                                 key={opt.value}
-                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-sm font-medium transition-all cursor-pointer ${checked
-                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/10"
-                                    : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
+                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-[15px] transition-all cursor-pointer ${checked
+                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300 shadow-sm shadow-blue-500/10"
+                                    : "border border-transparent bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
                                     }`}
                             >
                                 <input
@@ -407,28 +481,44 @@ export function TrialSearchStartForm({
           list instead (same spot/style as the "Edit filters" link that
           opened it — see TrialPanel.tsx's CriteriaRow), so this bar only
           ever needs the one submit action. */}
-            <div className="shrink-0 pt-3 flex items-stretch gap-2">
-                {/* Radius is set inline (not via the shared .shimmer-border-btn
-                    CSS class's own hardcoded 12px) so it can match the Chat
-                    composer's 26px. The inline style must go on THIS div —
-                    the one that actually carries the shimmer-border-btn class
-                    and its conic-gradient background/padding — otherwise the
-                    class's own border-radius wins and the outer gradient
-                    "leaks" past the inner button's rounded corners. */}
-                <div className="shimmer-border-btn flex-1 shadow-lg shadow-blue-500/25 transition-transform hover:scale-[1.02] active:scale-[0.98]" style={{ borderRadius: "26px" }}>
-                        <button
-                            onClick={handleSubmit}
-                            disabled={!canSubmit}
-                            className="group w-full focus:outline-none py-3.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-slate-900"
-                            style={{ borderRadius: "24px" }}
-                        >
-                            <span className="flex items-center justify-center gap-2 text-sm font-bold group-disabled:opacity-40">
+            <div className="shrink-0 pt-3 pb-1 flex items-stretch gap-2">
+                {/* Same look as the home-page Match modal's CTA (shimmering gradient
+                    border, white fill, gradient label), sized to the Chat composer
+                    (82px tall, 26px radius). The radius goes inline on the
+                    shimmer-border-btn div itself (the class hardcodes 12px), and the
+                    inner button uses 24px so its corners stay concentric inside the
+                    2px border. */}
+                <div
+                    className={`shimmer-border-btn flex-1 h-[82px] shadow-lg shadow-blue-500/25 transition-transform ${canSubmit ? "hover:scale-[1.02] active:scale-[0.98]" : "opacity-40 shadow-none"}`}
+                    style={{ borderRadius: "26px" }}
+                >
+                    <button
+                        onClick={handleSubmit}
+                        disabled={!canSubmit}
+                        className="w-full h-full flex items-center justify-center gap-2 text-sm font-bold bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-slate-900"
+                        style={{ borderRadius: "24px" }}
+                    >
+                        {mode === "refine" ? (
+                            <>
                                 <Search className="w-4 h-4 text-blue-600" strokeWidth={2} />
                                 <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
-                                    {mode === "refine" ? "Apply Filters" : "Start Searching"}
+                                    Apply Filters
                                 </span>
-                            </span>
-                        </button>
+                            </>
+                        ) : (
+                            <>
+                                <svg className="w-4 h-4 text-blue-600 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                </svg>
+                                <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
+                                    Find Matching Trials
+                                </span>
+                                <svg className="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </>
+                        )}
+                    </button>
                 </div>
             </div>
         </div>

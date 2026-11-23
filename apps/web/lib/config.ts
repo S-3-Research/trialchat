@@ -19,7 +19,7 @@ export const DEFAULT_STARTER_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "notebook",
+    icon: "stethoscope",
   },
 ];
 
@@ -35,13 +35,13 @@ const USER_TRIAL_MATCHING_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What are the eligibility criteria for Alzheimer's disease trials?",
     prompt: "What are the eligibility criteria for Alzheimer's disease trials?",
     short: "What are trial eligibility criteria?",
-    icon: "notebook",
+    icon: "clipboard-check",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "circle-question",
+    icon: "stethoscope",
   },
 ];
 
@@ -57,13 +57,13 @@ const CAREGIVER_TRIAL_MATCHING_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What eligibility criteria should I know about for Alzheimer's disease trials?",
     prompt: "What eligibility criteria should I know about for Alzheimer's disease trials?",
     short: "What are trial eligibility criteria?",
-    icon: "notebook",
+    icon: "clipboard-check",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "circle-question",
+    icon: "stethoscope",
   },
 ];
 
@@ -79,13 +79,13 @@ const USER_LEARN_TRIALS_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What should I expect if I participate in a clinical trial?",
     prompt: "What should I expect if I participate in a clinical trial?",
     short: "What to expect in a trial?",
-    icon: "notebook",
+    icon: "map",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "search",
+    icon: "stethoscope",
   },
 ];
 
@@ -101,13 +101,13 @@ const CAREGIVER_LEARN_TRIALS_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What happens when someone participates in a clinical trial?",
     prompt: "What happens when someone participates in a clinical trial?",
     short: "What happens in a clinical trial?",
-    icon: "notebook",
+    icon: "map",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "search",
+    icon: "stethoscope",
   },
 ];
 
@@ -117,19 +117,19 @@ const USER_LEARN_ALZHEIMER_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What are the latest research breakthroughs in Alzheimer's disease and related dementias (ADRD)?",
     prompt: "What are the latest research breakthroughs in Alzheimer's disease and related dementias (ADRD)?",
     short: "Latest ADRD research breakthroughs?",
-    icon: "circle-question",
+    icon: "sparkles",
   },
   {
     label: "What causes ADRD, and can it be prevented or slowed down?",
     prompt: "What causes ADRD, and can it be prevented or slowed down?",
     short: "What causes ADRD?",
-    icon: "notebook",
+    icon: "shield",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "search",
+    icon: "stethoscope",
   },
 ];
 
@@ -139,19 +139,19 @@ const CAREGIVER_LEARN_ALZHEIMER_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "What are the latest research breakthroughs in Alzheimer's disease and related dementias (ADRD)?",
     prompt: "What are the latest research breakthroughs in Alzheimer's disease and related dementias (ADRD)?",
     short: "Latest ADRD research breakthroughs?",
-    icon: "circle-question",
+    icon: "sparkles",
   },
   {
     label: "What causes ADRD, and can it be prevented or slowed down?",
     prompt: "What causes ADRD, and can it be prevented or slowed down?",
     short: "What causes ADRD?",
-    icon: "notebook",
+    icon: "shield",
   },
   {
     label: "What are the symptoms of Alzheimer's disease, such as agitation?",
     prompt: "What are the symptoms of Alzheimer's disease, such as agitation?",
     short: "What are Alzheimer's symptoms?",
-    icon: "search",
+    icon: "stethoscope",
   },
 ];
 
@@ -161,19 +161,19 @@ const CLINICIAN_LEARN_TRIALS_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "Explain common ADRD trial eligibility criteria",
     prompt: "Explain common ADRD trial eligibility criteria",
     short: "ADRD trial eligibility criteria",
-    icon: "notebook",
+    icon: "clipboard-check",
   },
   {
     label: "What should clinicians know about risks and benefits of trials?",
     prompt: "What should clinicians know about risks and benefits of trials?",
     short: "Trial risks & benefits overview",
-    icon: "circle-question",
+    icon: "scale",
   },
   {
     label: "How do I discuss clinical trials with patients?",
     prompt: "How do I discuss clinical trials with patients?",
     short: "Discussing trials with patients",
-    icon: "search",
+    icon: "users",
   },
 ];
 
@@ -183,19 +183,19 @@ const CLINICIAN_TRIAL_MATCHING_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "Help me pre-screen a patient for ADRD trials",
     prompt: "Help me pre-screen a patient for ADRD trials",
     short: "Pre-screen a patient for ADRD trials",
-    icon: "search",
+    icon: "clipboard-check",
   },
   {
     label: "What key eligibility factors matter most for ADRD trials?",
     prompt: "What key eligibility factors matter most for ADRD trials?",
     short: "Key ADRD eligibility factors",
-    icon: "notebook",
+    icon: "clipboard-check",
   },
   {
     label: "Identify potential trials based on a basic patient profile",
     prompt: "Identify potential trials based on a basic patient profile",
     short: "Trials for a patient profile",
-    icon: "circle-question",
+    icon: "search",
   },
 ];
 
@@ -205,19 +205,19 @@ const CLINICIAN_LEARN_ALZHEIMER_PROMPTS: ExtendedStartScreenPrompt[] = [
     label: "Summarize ADRD for clinical discussion",
     prompt: "Summarize ADRD for clinical discussion",
     short: "Summarize ADRD clinically",
-    icon: "circle-question",
+    icon: "stethoscope",
   },
   {
     label: "What are the stages of Alzheimer's disease?",
     prompt: "What are the stages of Alzheimer's disease?",
     short: "Stages of Alzheimer's disease",
-    icon: "notebook",
+    icon: "stethoscope",
   },
   {
     label: "What recent research updates are relevant for clinicians?",
     prompt: "What recent research updates are relevant for clinicians?",
     short: "Recent ADRD research updates",
-    icon: "search",
+    icon: "sparkles",
   },
 ];
 

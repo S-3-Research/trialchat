@@ -19,7 +19,16 @@ import {
   Search,
   NotebookText,
   CircleHelp,
+  Stethoscope,
+  ClipboardCheck,
+  Map as MapIcon,
+  Sparkles,
+  ShieldCheck,
+  Scale,
+  Users,
+  ArrowRight,
   Mic,
+  type LucideIcon,
 } from "lucide-react";
 import type { ChatStarterPrompt } from "@/lib/types/prompts";
 import { MarkdownText } from "@/components/assistant-ui/markdown-text";
@@ -129,15 +138,15 @@ export const Thread: FC<{
   // "Find matching trials" CTA pill, which is hidden while `isScoped`
   // (bookmark-snapshot / scoped conversations). Shrink both so scoped
   // threads don't lose their first messages to an unnecessary fade.
-  const topInset = isScoped ? "1rem" : "4.5rem";
+  const topInset = isScoped ? "1rem" : "2rem";
   // Drives TrialPanelChangeNotice's pruning (see that component's doc
   // comment) — needs the live message count to detect "a new message
   // has been appended since this notice fired".
   const messageCount = useAuiState((s) => s.thread.messages.length);
   return (
-    <ThreadPrimitive.Root className="flex flex-col h-full w-full bg-transparent">
+    <ThreadPrimitive.Root className="@container flex flex-col h-full w-full bg-transparent">
       <ThreadPrimitive.Viewport
-        className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 sm:px-10 pb-4 pt-8 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
+        className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 @2xl:px-10 pb-4 pt-8 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
         style={{
           maskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
@@ -147,7 +156,7 @@ export const Thread: FC<{
           <ThreadWelcome greeting={greeting} prompts={prompts} />
         </ThreadPrimitive.Empty>
 
-        <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH} flex flex-col gap-6 px-6`}>
+        <div className={`mx-auto w-full min-w-0 ${CONTENT_MAX_WIDTH} flex flex-col gap-6 @2xl:px-6`}>
           <ThreadPrimitive.Messages
             components={{
               UserMessage,
@@ -180,7 +189,7 @@ export const Thread: FC<{
         </div>
       </ThreadPrimitive.Viewport>
 
-      <div className="shrink-0 px-6 sm:px-10 pb-6 pt-2">
+      <div className="shrink-0 px-6 @2xl:px-10 pb-6 pt-2">
         <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH}`}>
           <Composer placeholder={placeholder} />
         </div>
@@ -189,34 +198,51 @@ export const Thread: FC<{
   );
 };
 
-const PROMPT_ICONS = [Search, NotebookText, CircleHelp];
+const PROMPT_ICONS: Record<string, LucideIcon> = {
+  search: Search,
+  "circle-question": CircleHelp,
+  notebook: NotebookText,
+  stethoscope: Stethoscope,
+  "clipboard-check": ClipboardCheck,
+  map: MapIcon,
+  sparkles: Sparkles,
+  shield: ShieldCheck,
+  scale: Scale,
+  users: Users,
+};
 
 const ThreadWelcome: FC<{ greeting: string; prompts: ChatStarterPrompt[] }> = ({
   greeting,
   prompts,
 }) => {
   return (
-    <div className={`flex-1 flex flex-col item-center mx-auto ${CONTENT_MAX_WIDTH} justify-end gap-4`}>
-      <div className="flex flex-col items-center gap-3 w-full px-4">
-        <p className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight leading-snug">
-          {greeting}
-        </p>
-      </div>
+    // Top-aligned; `pt-10` clears the viewport's top fade mask and the
+    // floating "Find matching trials" pill above it.
+    <div className={`flex-1 flex flex-col mx-auto w-full ${CONTENT_MAX_WIDTH} justify-start pt-1 gap-6`}>
+      <p className="text-xl @lg:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight leading-snug">
+        {greeting}
+      </p>
 
-      <div className="flex flex-col items-stretch gap-1 w-full">
-        {prompts.map((p, i) => {
-          const Icon = PROMPT_ICONS[i % PROMPT_ICONS.length];
+      <div className="flex flex-col gap-2 w-full">
+        <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Try asking</p>
+        {prompts.map((p) => {
+          const Icon = PROMPT_ICONS[p.icon ?? ""] ?? CircleHelp;
           return (
             <ThreadPrimitive.Suggestion
               key={p.prompt}
               prompt={p.prompt}
               send
-              className="group flex items-center gap-3 rounded-2xl px-4 py-2 text-left text-base text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+              className="group flex items-start gap-3 rounded-[20px] bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 px-4 py-2.5 text-left text-[15px] text-slate-800 dark:text-slate-100 transition-colors"
             >
-              <span className="shrink-0 flex items-center justify-center w-7 h-7 text-slate-500 dark:text-slate-400 group-hover:border-blue-300 group-hover:text-blue-500 transition-colors">
-                <Icon className="w-4 h-4" strokeWidth={2.5} />
+              {/* One text line tall (leading-snug at 15px ≈ 21px) so the icon
+                  lines up with the first line if a label wraps. */}
+              <span className="shrink-0 flex items-center h-[1.3rem] text-blue-600 dark:text-blue-400">
+                <Icon className="w-4 h-4" strokeWidth={2} />
               </span>
-              <span className="leading-snug">{p.label}</span>
+              <span className="flex-1 min-w-0 leading-snug">{p.label}</span>
+              <span className="shrink-0 flex items-center h-[1.3rem] text-blue-600 dark:text-blue-400 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all">
+                <ArrowRight className="w-4 h-4" strokeWidth={2} />
+              </span>
             </ThreadPrimitive.Suggestion>
           );
         })}
@@ -237,7 +263,7 @@ const ToolCallFallback: FC<{ toolName: string; status: { type: string } }> = ({
 const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root className="flex justify-end">
-      <div className="max-w-[85%] rounded-[22px] bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 px-4 py-3 text-base leading-relaxed">
+      <div className="max-w-[85%] min-w-0 [overflow-wrap:anywhere] rounded-[22px] bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 px-4 py-3 text-base leading-relaxed">
         <MessagePrimitive.Content />
       </div>
     </MessagePrimitive.Root>
@@ -247,7 +273,7 @@ const UserMessage: FC = () => {
 const AssistantMessage: FC = () => {
   return (
     <MessagePrimitive.Root className="group flex justify-start">
-      <div className="max-w-[92%] w-full text-slate-900 dark:text-slate-100 text-base leading-[1.7]">
+      <div className="max-w-[92%] w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100 text-base leading-[1.7]">
         {/*
          * `reasoning` parts only exist when the branch node's model runs
          * on OpenAI's Responses API with `reasoning.summary` enabled (see
@@ -393,7 +419,7 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
         <ComposerPrimitive.Input
           placeholder={scopedTrials.length > 0 ? "Ask about this trial..." : placeholder}
           rows={1}
-          className="flex-1 resize-none bg-transparent outline-none text-[15px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-40 px-2 py-2 sidebar-scrollbar"
+          className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[15px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-40 px-2 py-2 sidebar-scrollbar"
         />
         {/* Native assistant-ui dictation — enabled whenever the runtime has a
             DictationAdapter configured (see lib/voiceDictationAdapters.ts).

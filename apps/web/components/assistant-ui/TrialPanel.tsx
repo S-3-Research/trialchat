@@ -61,7 +61,7 @@ function buildCriteriaChips(search: TrialSearchState): string[] {
   const c = search.criteria;
   const chips: string[] = [];
   if (c.conditions?.length) chips.push(c.conditions.join(", "));
-  const loc = [c.city, c.state].filter(Boolean).join(", ");
+  const loc = [c.city, c.state, c.zipcode].filter(Boolean).join(", ");
   if (loc) chips.push(c.pref_distance ? `${loc} · \u2264${c.pref_distance} mi` : loc);
   if (c.recruitingStatus === "recruiting") chips.push("Recruiting");
   else if (c.recruitingStatus === "not_recruiting") chips.push("Not yet recruiting / by invitation");

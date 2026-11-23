@@ -74,7 +74,7 @@ const CHAT_PANEL_MOBILE_WIDTH = "min(92%, 30rem)";
  * there) to match the old single-card look.
  */
 const PANEL_CARD_CLASS =
-  "rounded-[32px] md:rounded-[28px] overflow-hidden border border-slate-200/70 dark:border-slate-700/60 bg-white dark:bg-[#181D26] shadow-[0_30px_70px_-24px_rgba(30,41,59,0.25)] dark:shadow-[0_30px_70px_-24px_rgba(0,0,0,0.6)]";
+  "rounded-[32px] lg:rounded-[28px] overflow-hidden border border-slate-200/70 dark:border-slate-700/60 bg-white dark:bg-[#181D26] shadow-[0_30px_70px_-24px_rgba(30,41,59,0.25)] dark:shadow-[0_30px_70px_-24px_rgba(0,0,0,0.6)]";
 
 /**
  * === Apple-carousel-style dual/fullscreen transition — TUNING KNOBS ===
@@ -203,10 +203,7 @@ export function AssistantPanel() {
   };
 
   const greeting = getGreetingForUser(intakeData);
-  const prompts = toChatStarterPrompts(
-    getStarterPromptsForUser(intakeData),
-    isMobile
-  );
+  const prompts = toChatStarterPrompts(getStarterPromptsForUser(intakeData));
 
   const { mode: voiceInputMode } = useVoiceInputMode();
   const dictation = useMemo(
@@ -746,7 +743,7 @@ function AssistantPanelBody({
               >
               <div className="relative flex flex-1 min-h-0">
                 <div
-                  className={`hidden md:flex md:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                  className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                     historySqueeze ? "border-r border-slate-200/70 dark:border-slate-700/60" : ""
                   }`}
                   style={{ width: historySqueeze ? "16rem" : "0" }}
@@ -830,7 +827,7 @@ function AssistantPanelBody({
             // to be pointer-events:auto across its own full-width
             // wrapper.
             <div
-              className="hidden md:absolute md:inset-y-0 md:right-0 md:w-full md:flex md:flex-col pointer-events-none"
+              className="hidden lg:absolute lg:inset-y-0 lg:right-0 lg:w-full lg:flex lg:flex-col pointer-events-none"
               aria-hidden={chatHidden}
               style={{
                 zIndex: 10,
@@ -852,7 +849,7 @@ function AssistantPanelBody({
               >
               <div className="relative flex flex-1 min-h-0">
                 <div
-                  className={`hidden md:flex md:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                  className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                     historySqueeze ? "border-r border-slate-200/70 dark:border-slate-700/60" : ""
                   }`}
                   style={{ width: historySqueeze ? "16rem" : "0" }}
@@ -912,7 +909,7 @@ function AssistantPanelBody({
          * scrim covers the rest of this row) closes it. */}
         {!isMobile && layoutMode === "dual" && (
           <div
-            className={`absolute inset-0 z-30 flex rounded-[32px] md:rounded-[28px] overflow-hidden transition-opacity duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            className={`absolute inset-0 z-30 flex rounded-[32px] lg:rounded-[28px] overflow-hidden transition-opacity duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               historyOpen ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           >

@@ -9,12 +9,12 @@ export type ExtendedStartScreenPrompt = ChatStarterPrompt & {
   short: string;
 };
 
+/** Chat shows the one-line `short` label; clicking still sends the full `prompt`. */
 export const toChatStarterPrompts = (
-  prompts: ExtendedStartScreenPrompt[],
-  isMobile: boolean
+  prompts: ExtendedStartScreenPrompt[]
 ): ChatStarterPrompt[] =>
-  prompts.map(({ label, prompt, short, icon }) => ({
-    label: isMobile ? short : label,
+  prompts.map(({ prompt, short, icon }) => ({
+    label: short,
     prompt,
     icon,
   }));
