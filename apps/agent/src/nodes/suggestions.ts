@@ -44,29 +44,56 @@ const model = new ChatOpenAI(
   .withStructuredOutput(schema, { name: "suggestions" })
   .withConfig({ tags: ["nostream"] });
 
+/**
+ * Generates follow-up suggestions from `messages`. Shared by the
+ * `suggestions_agent` graph node and by agent nodes that run it inline in
+ * parallel with their own final model call (see `inlineSuggestions` in
+ * factories/create-agent-node.ts). Never throws — suggestions are
+ * best-effort and must not fail the user's answer.
+ */
+export async function generateSuggestions(
+  messages: AgentStateType["messages"],
+  state: Pick<AgentStateType, "contextScope">,
+  config: LangGraphRunnableConfig
+): Promise<string[]> {
+  try {
+    const result = await model.invoke(
+      [
+        { role: "system", content: suggestionsConfig.systemPrompt + (isFrozenScope(state.contextScope) ? "\n" + FROZEN_SCOPE_INSTRUCTIONS + "\nSuggest only questions within these trial IDs: " + JSON.stringify(state.contextScope.trialIds) : "") },
+        ...messages,
+      ],
+      config
+    );
+    return result.suggestions;
+  } catch (error) {
+    console.warn("[suggestions] generation failed:", error);
+    return [];
+  }
+}
+
+/** Pushes the suggestions Generative UI message, bound to `messageId`. */
+export function pushSuggestions(
+  config: LangGraphRunnableConfig,
+  suggestions: string[],
+  messageId: string | undefined
+) {
+  if (!suggestions.length) return;
+  const ui = typedUi<{ suggestions: SuggestionsWidgetComponent }>(config);
+  ui.push(
+    { name: "suggestions", props: { suggestions } },
+    messageId ? { message: { id: messageId } } : undefined
+  );
+}
+
 export async function suggestionsAgent(
   state: AgentStateType,
   config: LangGraphRunnableConfig
 ) {
-  const result = await model.invoke(
-    [
-      { role: "system", content: suggestionsConfig.systemPrompt + (isFrozenScope(state.contextScope) ? "\n" + FROZEN_SCOPE_INSTRUCTIONS + "\nSuggest only questions within these trial IDs: " + JSON.stringify(state.contextScope.trialIds) : "") },
-      ...state.messages,
-    ],
-    config
-  );
-
-  // The branch node (knowledge / api_agent / other_questions) always ends
-  // with the assistant's final reply as the last message by the time this
-  // node runs (see graph.ts) — bind the UI message to it.
-  const lastMessage = state.messages.at(-1);
-
-  const ui = typedUi<{ suggestions: SuggestionsWidgetComponent }>(config);
-  ui.push(
-    { name: "suggestions", props: { suggestions: result.suggestions } },
-    lastMessage?.id ? { message: { id: lastMessage.id } } : undefined
-  );
-
+  const suggestions = await generateSuggestions(state.messages, state, config);
+  // The branch node (knowledge / other_questions) always ends with the
+  // assistant's final reply as the last message by the time this node runs
+  // (see graph.ts) — bind the UI message to it.
+  pushSuggestions(config, suggestions, state.messages.at(-1)?.id);
   return {};
 }
 

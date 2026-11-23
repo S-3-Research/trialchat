@@ -5,6 +5,8 @@ import { ChatOpenAI } from "@langchain/openai";
 import type { AgentStateType } from "../state.js";
 import type { AgentTool } from "../tools/registry.js";
 import { modelParams } from "../lib/model-params.js";
+import type { LangGraphRunnableConfig } from "@langchain/langgraph";
+import { generateSuggestions, pushSuggestions } from "../nodes/suggestions.js";
 
 /**
  * Config for a node built around `model + prompt + tools[]`. Every
@@ -57,6 +59,12 @@ export type AgentNodeConfig = {
   // intake form (role/intent/response_style), so the model can adjust
   // tone/detail without re-asking or bloating persisted message history.
   includeUserContext?: boolean;
+  // When true, this node generates the follow-up suggestions itself instead
+  // of the downstream `suggestions_agent` node (graph.ts must then route
+  // this node straight to END). Generation starts as soon as the first
+  // tool results are in and runs in parallel with the final model call,
+  // rather than serially after it.
+  inlineSuggestions?: boolean;
 };
 
 const MAX_TOOL_ITERATIONS = 4;
@@ -82,7 +90,7 @@ export function createAgentNode(config: AgentNodeConfig) {
     config.followUpReasoningEffort && config.followUpReasoningEffort !== config.reasoningEffort
       ? makeModel(config.followUpReasoningEffort)
       : base;
-  return async function agentNode(state: AgentStateType) {
+  return async function agentNode(state: AgentStateType, runConfig: LangGraphRunnableConfig) {
     const frozen = isFrozenScope(state.contextScope);
     const langChainTools = toolsForTrialScope(agentTools, state.contextScope).map((t) => {
       const toModelContent = t.toModelContent;
@@ -165,6 +173,7 @@ conversation (not just the first):
     const newMessages: (AIMessage | ToolMessage)[] = [response];
 
     const callCounts = new Map<string, number>();
+    let suggestionsPromise: Promise<string[]> | undefined;
 
     let iterations = 0;
     while (response.tool_calls?.length && iterations < MAX_TOOL_ITERATIONS) {
@@ -202,8 +211,23 @@ conversation (not just the first):
       );
       newMessages.push(...toolMessages);
 
+      if (config.inlineSuggestions && !suggestionsPromise) {
+        suggestionsPromise = generateSuggestions([...state.messages, ...newMessages], state, runConfig);
+      }
+
       response = (await followUpModel.invoke([...messages, ...newMessages])) as AIMessage;
       newMessages.push(response);
+    }
+
+    if (config.inlineSuggestions) {
+      // No tool call this turn: nothing to overlap with, so generate after
+      // the reply (same as the standalone suggestions_agent node).
+      const suggestions = await (suggestionsPromise ??
+        generateSuggestions([...state.messages, ...newMessages], state, runConfig));
+      // Bind to a stable id: the messages reducer would otherwise assign a
+      // fresh one after this node returns.
+      response.id ??= crypto.randomUUID();
+      pushSuggestions(runConfig, suggestions, response.id);
     }
 
     return {

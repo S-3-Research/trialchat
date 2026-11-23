@@ -47,4 +47,5 @@ new broad search.`,
   maxCallsByTool: { trial_details: 10 },
   includeActiveTrialSearchContext: true,
   includeUserContext: true,
+  inlineSuggestions: true,
 };

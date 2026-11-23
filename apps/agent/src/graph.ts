@@ -11,7 +11,9 @@ import { getCheckpointer } from "./checkpointer.js";
  * Intent-routed agent loop:
  *
  *   START -> intention -+-> knowledge -------> suggestions_agent -> END
- *                        +-> api_agent -------> suggestions_agent -> END
+ *                        +-> api_agent -------------------------> END
+ *                            (generates suggestions inline, in parallel
+ *                             with its final model call)
  *                        +-> other_questions -> suggestions_agent -> END
  *
  * The three answer-facing branches run on a reasoning-capable model
@@ -29,7 +31,9 @@ import { getCheckpointer } from "./checkpointer.js";
  * (including any local "function" tool execute/respond loop) happens
  * *inside* that node, so there's no separate `tools` node here; which
  * tools a node has access to is entirely a `configs/*.config.ts` concern.
- * All three paths converge on `suggestions_agent`, which reads the full
+ * The knowledge/other_questions paths converge on `suggestions_agent`
+ * (api_agent runs the same logic inline, in parallel with its post-search
+ * model call — see `inlineSuggestions`), which reads the full
  * conversation and pushes follow-up prompts to the UI as an explicit
  * Generative UI message (via `typedUi(config).push(...)`, see
  * `nodes/suggestions.ts`) bound to the preceding branch's assistant
@@ -69,7 +73,9 @@ const workflow = new StateGraph(AgentState)
   )
 
   .addEdge("knowledge", "suggestions_agent")
-  .addEdge("api_agent", "suggestions_agent")
+  // api_agent generates suggestions itself (`inlineSuggestions` in
+  // api-agent.config.ts), overlapping them with its post-search model call.
+  .addEdge("api_agent", END)
   .addEdge("other_questions", "suggestions_agent")
   .addEdge("suggestions_agent", END);
 
