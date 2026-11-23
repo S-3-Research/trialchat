@@ -134,6 +134,11 @@ CLINICAL_TRIALS_API_KEY=your_api_key_here
         },
         "description": "List of preferred intervention types for the clinical trials."
       },
+      "overall_status": {
+        "type": "string",
+        "enum": ["recruiting", "not_recruiting"],
+        "description": "The preferred status of the clinical trial, select from 'recruiting' and 'not_recruiting'."
+      },
       "phases": {
         "type": "array",
         "items": {
@@ -148,11 +153,18 @@ CLINICAL_TRIALS_API_KEY=your_api_key_here
           ]
         },
         "description": "List of preferred clinical trial phases."
+      },
+      "page": {
+        "type": "integer",
+        "default": 1,
+        "description": "The page number for the clinical trial result to show."
       }
     }
   }
 }
 ```
+
+**Note:** `overall_status` is a native API filter (new) distinct from the per-trial response field `recruitment_status`. `overall_status` only accepts `"recruiting"` or `"not_recruiting"` and is used to filter the search; `recruitment_status` in the response is the trial's detailed ClinicalTrials.gov status (e.g. `recruiting`, `completed`, `active_not_recruiting`, `withdrawn`, etc.).
 
 ## Usage Examples
 
@@ -207,6 +219,7 @@ The API returns a simplified response optimized for ChatKit:
       "id": "NCT12345678",
       "title": "Study of Drug X for Alzheimer's Disease",
       "recruitment_status": "recruiting",
+      "overall_status": "recruiting",
       "summary": "A phase 3 study evaluating the efficacy of Drug X in patients with mild to moderate Alzheimer's disease...",
       "locations": [
         {
@@ -262,7 +275,8 @@ The API returns a simplified response optimized for ChatKit:
 ### Trial Object
 - `id`: NCT number or unique identifier
 - `title`: Trial official title
-- `recruitment_status`: Current enrollment status (recruiting, completed, etc.)
+- `recruitment_status`: Detailed enrollment status (recruiting, completed, active_not_recruiting, withdrawn, etc.)
+- `overall_status`: Simplified status matching the request-side `overall_status` filter (`recruiting` or `not_recruiting`)
 - `summary`: Short summary of the trial (50-100 words)
 - `locations[]`: Up to 3 trial site locations (city, state, country only)
 - `eligibility.sex`: Gender eligibility (male, female, all)

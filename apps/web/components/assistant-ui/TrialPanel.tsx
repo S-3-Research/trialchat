@@ -64,6 +64,7 @@ function buildCriteriaChips(search: TrialSearchState): string[] {
   const loc = [c.city, c.state].filter(Boolean).join(", ");
   if (loc) chips.push(c.pref_distance ? `${loc} · \u2264${c.pref_distance} mi` : loc);
   if (c.recruitingStatus === "recruiting") chips.push("Recruiting");
+  else if (c.recruitingStatus === "not_recruiting") chips.push("Not yet recruiting / by invitation");
   if (c.intervention_types?.length) chips.push(c.intervention_types.join(" / "));
   if (c.sex && c.sex !== "all") chips.push(c.sex);
   if (c.age !== undefined) chips.push(`Age ${c.age}`);

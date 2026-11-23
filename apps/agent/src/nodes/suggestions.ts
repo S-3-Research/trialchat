@@ -1,11 +1,13 @@
 import { FROZEN_SCOPE_INSTRUCTIONS, isFrozenScope } from "../lib/trial-scope.js";
 import { ChatOpenAI } from "@langchain/openai";
+import type { AIMessage } from "@langchain/core/messages";
 import { z } from "zod";
 import { typedUi } from "@langchain/langgraph-sdk/react-ui/server";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import type { AgentStateType } from "../state.js";
 import { suggestionsConfig } from "../configs/suggestions.config.js";
 import { modelParams } from "../lib/model-params.js";
+import { formatAppliedFilters } from "../tools/trial-search.tool.js";
 
 /**
  * Structured-output node: reads the full conversation and pushes a
@@ -51,16 +53,49 @@ const model = new ChatOpenAI(
  * factories/create-agent-node.ts). Never throws — suggestions are
  * best-effort and must not fail the user's answer.
  */
+/**
+ * The filters in effect right now, as one readable string. A trial_search
+ * run in the current turn (after the latest user message) wins, since it
+ * is what the Trial Panel now shows; otherwise fall back to the Panel's
+ * own criteria, which the user may have changed without chatting.
+ */
+function currentFilters(
+  messages: AgentStateType["messages"],
+  activeTrialSearch: AgentStateType["activeTrialSearch"]
+): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.getType() === "human") break;
+    const call = (m as AIMessage).tool_calls?.filter((c) => c.name === "trial_search").at(-1);
+    if (call) return formatAppliedFilters(call.args as Parameters<typeof formatAppliedFilters>[0]);
+  }
+  const c = activeTrialSearch?.criteria;
+  if (!c) return undefined;
+  const { recruitingStatus, ...rest } = c;
+  return formatAppliedFilters({
+    ...(rest as Parameters<typeof formatAppliedFilters>[0]),
+    overall_status: recruitingStatus === "all" ? undefined : recruitingStatus,
+  });
+}
+
 export async function generateSuggestions(
   messages: AgentStateType["messages"],
-  state: Pick<AgentStateType, "contextScope">,
+  state: Pick<AgentStateType, "contextScope" | "activeTrialSearch">,
   config: LangGraphRunnableConfig
 ): Promise<string[]> {
   try {
+    const frozen = isFrozenScope(state.contextScope);
+    const filters = frozen ? undefined : currentFilters(messages, state.activeTrialSearch);
     const result = await model.invoke(
       [
         { role: "system", content: suggestionsConfig.systemPrompt + (isFrozenScope(state.contextScope) ? "\n" + FROZEN_SCOPE_INSTRUCTIONS + "\nSuggest only questions within these trial IDs: " + JSON.stringify(state.contextScope.trialIds) : "") },
         ...messages,
+        ...(filters !== undefined
+          ? [{
+              role: "system" as const,
+              content: `Filters currently applied to the Trial Panel: ${filters || "(none)"}.\nNever suggest applying a filter that is already in this list (e.g. do not suggest "Only show recruiting trials" if "recruiting" is listed). You may suggest changing, widening, or removing one of them, or adding a filter that is not listed.`,
+            }]
+          : []),
       ],
       config
     );

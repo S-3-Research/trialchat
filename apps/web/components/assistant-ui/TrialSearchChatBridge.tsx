@@ -73,6 +73,13 @@ function argsToCriteria(args: Record<string, unknown>): TrialSearchCriteria {
     drive_duration: args.drive_duration as number | undefined,
     intervention_types: args.intervention_types as string[] | undefined,
     phases: args.phases as string[] | undefined,
+    // Always set (never left undefined) so a refinement merge reflects the
+    // search that actually ran: a call without `overall_status` returned
+    // all statuses, so the Panel must not keep showing "Recruiting".
+    recruitingStatus:
+      args.overall_status === "recruiting" || args.overall_status === "not_recruiting"
+        ? args.overall_status
+        : "all",
   };
 }
 

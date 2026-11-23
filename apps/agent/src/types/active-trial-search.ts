@@ -62,7 +62,7 @@ export type ActiveTrialSearchCriteria = {
   drive_duration?: number;
   intervention_types?: string[];
   phases?: string[];
-  recruitingStatus?: "recruiting" | "all";
+  recruitingStatus?: "recruiting" | "not_recruiting" | "all";
   otherFilters?: Record<string, unknown>;
 };
 

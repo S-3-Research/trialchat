@@ -60,6 +60,7 @@ function buildTrialSearchMessage(criteria: TrialSearchCriteria, sort: TrialSearc
         parts.push(`ages ${criteria.min_age ?? AGE_MIN}\u2013${criteria.max_age ?? AGE_MAX}`);
     }
     if (criteria.recruitingStatus === "recruiting") parts.push("that are currently recruiting");
+    else if (criteria.recruitingStatus === "not_recruiting") parts.push("that are not yet recruiting or enroll by invitation");
     if (criteria.intervention_types?.length) parts.push(`with intervention type ${criteria.intervention_types.join(" or ")}`);
     const sortSuffix = sort === "distance" ? ", sorted by distance" : "";
     return parts.length

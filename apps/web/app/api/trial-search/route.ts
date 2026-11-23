@@ -40,6 +40,7 @@ type RawMatchedTrial = {
     id?: string;
     title?: string;
     recruitment_status?: string;
+    overall_status?: string;
     conditions?: string[];
     phases?: string[];
     intervention_types?: string[];
@@ -69,6 +70,7 @@ function flattenTrial(raw: RawMatchedTrial) {
     id: ct.id,
     title: ct.title,
     recruitment_status: ct.recruitment_status,
+    overall_status: ct.overall_status,
     conditions: ct.conditions,
     phases: ct.phases,
     intervention_types: ct.intervention_types,
@@ -132,16 +134,16 @@ export async function POST(request: NextRequest) {
   const page = Math.max(1, Number(body.page ?? 1));
   const pageSize = Number(body.pageSize ?? 10);
 
-  // Map our criteria shape -> external API shape.
+  // Map our criteria shape -> external API shape. The API now natively
+  // supports `overall_status` (recruiting / not_recruiting), so forward
+  // our app-level `recruitingStatus` flag as that instead of filtering
+  // client-side after the fact.
   const requestBody: Record<string, unknown> = { ...criteria, page };
   if (
-    "recruitingStatus" in criteria &&
-    criteria.recruitingStatus === "recruiting"
+    criteria.recruitingStatus === "recruiting" ||
+    criteria.recruitingStatus === "not_recruiting"
   ) {
-    // The external API doesn't have a dedicated recruiting-only flag in
-    // this legacy integration; leave as an app-level filter applied below
-    // once results come back, but still forward it in case the backend
-    // adds support later.
+    requestBody.overall_status = criteria.recruitingStatus;
   }
   requestBody.top_n = criteria.top_n ?? pageSize;
   delete requestBody.recruitingStatus;
@@ -174,13 +176,7 @@ export async function POST(request: NextRequest) {
       total?: number;
     };
 
-    let trials = (data.matched_trial ?? []).map(flattenTrial);
-
-    if (criteria.recruitingStatus === "recruiting") {
-      trials = trials.filter((t) =>
-        (t.recruitment_status ?? "").toLowerCase().includes("recruiting")
-      );
-    }
+    const trials = (data.matched_trial ?? []).map(flattenTrial);
 
     const { total: parsedTotal, totalPages } = parseTotalsFromSummary(
       data.summary_report

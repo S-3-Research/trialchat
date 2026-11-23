@@ -58,7 +58,7 @@ export type TrialSearchCriteria = {
   drive_duration?: number;
   intervention_types?: string[];
   phases?: string[];
-  recruitingStatus?: "recruiting" | "all";
+  recruitingStatus?: "recruiting" | "not_recruiting" | "all";
   /** Escape hatch for less-common filters without widening this type. */
   otherFilters?: Record<string, unknown>;
 };
