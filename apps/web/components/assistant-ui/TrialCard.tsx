@@ -490,3 +490,50 @@ export function TrialCard({
     </div>
   );
 }
+
+/**
+ * Loading placeholder with the same box (border, radius, padding) and the
+ * same narrow/wide `@lg` layout as TrialCard — kicker line, two-line title,
+ * conditions line on the left; distance + place + action pill on the right —
+ * so swapping in real cards doesn't shift the list.
+ */
+export function TrialCardSkeleton() {
+  const bar = "rounded-md bg-slate-100 dark:bg-slate-800/70";
+  return (
+    <div
+      aria-hidden
+      className="@container rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 p-4 xl:p-5 animate-pulse motion-reduce:animate-none"
+    >
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:gap-5">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-2">
+            <div className={`${bar} h-3 w-6`} />
+            <div className={`${bar} h-3 w-20`} />
+            <div className={`${bar} h-3 w-14`} />
+          </div>
+          <div className={`${bar} h-4 w-full`} />
+          <div className={`${bar} h-4 w-3/4 mt-2`} />
+          <div className={`${bar} h-3.5 w-1/2 mt-2.5`} />
+        </div>
+        <div className="shrink-0 flex items-end justify-between gap-3 @lg:w-[8.5rem] @lg:flex-col @lg:items-end">
+          <div className="flex flex-col gap-1.5 @lg:items-end">
+            <div className={`${bar} h-6 w-14`} />
+            <div className={`${bar} h-3 w-24`} />
+          </div>
+          <div className={`${bar} h-7 w-24 rounded-xl`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A stack of TrialCardSkeletons, spaced like the real results list. */
+export function TrialListSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {Array.from({ length: count }, (_, i) => (
+        <TrialCardSkeleton key={i} />
+      ))}
+    </div>
+  );
+}

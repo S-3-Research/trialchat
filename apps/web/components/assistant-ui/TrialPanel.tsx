@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   PanelRight,
-  Loader2,
   Pencil,
   X,
 } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchState } from "@/lib/types/trialSearch";
 import { TrialPanelShell, PANEL_PADDING_X } from "./TrialPanelShell";
-import { TrialCard, toTitleCase } from "./TrialCard";
+import { TrialCard, TrialListSkeleton, toTitleCase } from "./TrialCard";
+import { usePendingChatTrialSearch } from "./TrialSearchChatBridge";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { TrialSearchStartForm } from "./TrialSearchStartForm";
 import { TrialDetailsSheet } from "./TrialDetailsSheet";
@@ -193,16 +193,31 @@ function TrialPanelSkeleton() {
       <div className={`shrink-0 pb-3 ${PANEL_PADDING_X}`}>
         <div className="animate-pulse h-8 w-full rounded-xl bg-slate-100 dark:bg-slate-800/60" />
       </div>
-      <div className={`flex-1 min-h-0 ${PANEL_PADDING_X} pt-4 space-y-3`}>
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="animate-pulse h-32 w-full rounded-2xl bg-slate-100 dark:bg-slate-800/60"
-          />
-        ))}
+      <div className={`flex-1 min-h-0 overflow-hidden ${PANEL_PADDING_X} pt-4`}>
+        <TrialListSkeleton count={3} />
       </div>
     </div>
   );
+}
+
+/**
+ * Debounces a loading flag for display: turns on only after `delay` ms (so
+ * fast responses never flash a skeleton) and, once on, stays on for at least
+ * `minVisible` ms (so a skeleton never blinks for a single frame).
+ */
+function useDelayedFlag(on: boolean, delay = 150, minVisible = 300): boolean {
+  const [shown, setShown] = useState(false);
+  const shownAtRef = useRef(0);
+  useEffect(() => {
+    if (on === shown) return;
+    const wait = on ? delay : Math.max(0, minVisible - (Date.now() - shownAtRef.current));
+    const t = setTimeout(() => {
+      if (on) shownAtRef.current = Date.now();
+      setShown(on);
+    }, wait);
+    return () => clearTimeout(t);
+  }, [on, shown, delay, minVisible]);
+  return shown;
 }
 
 export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscreen }: { onAsk?: (question: string) => void; headerActions?: ReactNode; isFullscreen?: boolean; onToggleFullscreen?: () => void }) {
@@ -240,6 +255,17 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   // pre-filled with the active criteria, in place of the trial list — see
   // TrialSearchStartForm.tsx's `mode` prop.
   const [editingFilters, setEditingFilters] = useState(false);
+
+  // One loading state for both search sources: a Panel/API search
+  // (`status === "searching"`) and a Chat `trial_search` tool call that is
+  // still running (its result only reaches `search` once it completes).
+  // Whenever the result set is about to be replaced (new search, refine,
+  // sort — from either source) the list is swapped for skeleton cards.
+  // Dimmed cards are reserved for "Chat is answering, results unchanged"
+  // (see `locked` on TrialCard), so the two states never look alike.
+  const pendingChatSearch = usePendingChatTrialSearch();
+  const searchBusy = search.status === "searching" || pendingChatSearch;
+  const showSkeleton = useDelayedFlag(searchBusy && !editingFilters);
 
   // Short-lived "Filters updated" confirmation next to the header — fires
   // off `search.lastChangeEvent` (set only for a successful Panel-sourced
@@ -367,17 +393,17 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   // being rendered (brand-new idle search, or refine/edit-filters mode),
   // tell the shell to skip its own scroll container/fade so the two
   // don't nest and double up the fade band at the shared edge.
-  const showingStartForm = status === "idle" || editingFilters;
+  const showingStartForm = (status === "idle" && !showSkeleton) || editingFilters;
 
   // The heading states what the panel currently shows (and carries the
   // result count itself, so no separate count badge).
   const total = pagination.total;
   const panelTitle = editingFilters
     ? "Edit filters"
+    : searchBusy || showSkeleton
+    ? "Searching\u2026"
     : status === "idle"
     ? "Find trials"
-    : status === "searching"
-    ? "Searching\u2026"
     : status === "error"
     ? "Couldn't load trials"
     : total > 0
@@ -386,7 +412,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
 
   return (
     <div className="relative w-full h-full">
-    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm}>
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex
@@ -400,7 +426,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
            * eating space), and visibly fails once content needs to
            * scroll (e.g. refine/edit-filters mode).
            */}
-          {status === "idle" && (
+          {status === "idle" && !showSkeleton && (
             <div
               className={`h-full ${isRunning ? "opacity-40 pointer-events-none transition-opacity" : "transition-opacity"}`}
               aria-busy={isRunning}
@@ -431,16 +457,23 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
             </div>
           )}
 
-          {!editingFilters && status === "error" && (
+          {!editingFilters && status === "error" && !showSkeleton && (
             <div className="text-sm text-red-600 dark:text-red-400 mt-4 mb-2">
               {search.error ?? "Something went wrong."}
             </div>
           )}
 
-          {!editingFilters && results.length === 0 && status === "success" && <EmptyState />}
+          {!editingFilters && results.length === 0 && status === "success" && !showSkeleton && <EmptyState />}
 
-          {!editingFilters && results.length > 0 && (
-          <div className="flex flex-col gap-3 pt-4">
+          {!editingFilters && showSkeleton && (
+            <div className="pt-4" aria-busy>
+              <span role="status" className="sr-only">Searching trials…</span>
+              <TrialListSkeleton />
+            </div>
+          )}
+
+          {!editingFilters && !showSkeleton && results.length > 0 && (
+          <div className="flex flex-col gap-3 pt-4" aria-busy={status === "loading-more"}>
           {results.map((trial, i) => (
             <TrialCard
               key={trial.id ?? i}
@@ -467,32 +500,21 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
               showStatus={statusVaries}
             />
           ))}
+          {/* Next page's placeholders sit where its cards will land. */}
+          {status === "loading-more" && <TrialListSkeleton count={2} />}
           </div>
-          )}
-
-          {!editingFilters && status === "searching" && results.length === 0 && (
-            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 pt-4 pb-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
-              Updating results…
-            </div>
           )}
 
           {/*
            * "Load more" lives at the bottom of the scrolling list itself
-           * (not a floating footer) and merges with the loading-more
-           * state: while a next-page fetch is in flight it shows the
-           * spinner in the exact spot the button was, then swaps back to
-           * either the button (more pages left) or the "X of Y shown"
-           * summary (no pages left) once it resolves.
+           * (not a floating footer). While a next-page fetch is in flight
+           * the list above shows skeleton cards for it, so this footer
+           * steps aside, then swaps back to either the button (more pages
+           * left) or the "X of Y shown" summary (no pages left).
            */}
-          {!editingFilters && results.length > 0 && (status === "success" || status === "loading-more") && (
+          {!editingFilters && !showSkeleton && results.length > 0 && status === "success" && (
             <div className="flex justify-center pt-5 pb-4">
-              {status === "loading-more" ? (
-                <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 py-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
-                  Loading more…
-                </div>
-              ) : pagination.hasNextPage ? (
+              {pagination.hasNextPage ? (
                 <button
                   type="button"
                   onClick={() => {

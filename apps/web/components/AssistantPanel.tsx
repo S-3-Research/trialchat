@@ -885,11 +885,14 @@ function AssistantPanelBody({
                     <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
                     <div className="flex items-center gap-1">
                       {isChatFullscreen && (
-                        <TrialPanelHeaderIcons
-                          isMobile={false}
-                          historyOpen={historyOpen}
-                          onToggleHistory={() => setHistoryOpen((v) => !v)}
-                        />
+                        <>
+                          <TrialPanelHeaderIcons
+                            isMobile={false}
+                            historyOpen={historyOpen}
+                            onToggleHistory={() => setHistoryOpen((v) => !v)}
+                          />
+                          <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+                        </>
                       )}
                       <Tooltip label={lockDual ? "Fullscreen unavailable for bookmarked trials" : isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}>
                         <button
@@ -948,16 +951,19 @@ function AssistantPanelBody({
 
         {/* Mobile: a single overlay sheet shared by Search History and
          * Chat (same mutex as desktop — only one can be the active value
-         * of `mobileSheet`). */}
+         * of `mobileSheet`). Clipped to the panel card's radius so the
+         * scrim and the full-width Chat sheet keep its rounded corners. */}
         {isMobile && mobileSheet && (
-          <div className="absolute inset-0 z-30 flex justify-end">
+          <div className="absolute inset-0 z-30 flex justify-end rounded-[32px] overflow-hidden">
             <div
               className="flex-1 bg-black/30"
               onClick={() => setMobileSheet(null)}
             />
             <div
-              className={`relative h-full bg-white dark:bg-[#181D26] flex flex-col ${
-                mobileSheet === "history" ? "border-l border-slate-200/70 dark:border-slate-700/60" : ""
+              className={`relative h-full flex flex-col ${
+                mobileSheet === "history"
+                  ? "bg-white dark:bg-[#181D26] border-l border-slate-200/70 dark:border-slate-700/60"
+                  : PANEL_CARD_CLASS
               }`}
               style={{ width: mobileSheet === "history" ? "min(80%, 20rem)" : CHAT_PANEL_MOBILE_WIDTH }}
             >
@@ -1079,11 +1085,15 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * Plain-icon (no circular button background) header row for the Trial
- * Panel: New Search (no open/close state, so no highlight) plus Search
- * History, and — mobile only — Open Chat (desktop never needs a chat
- * toggle here: Chat is either part of the default dual layout or reached
- * via its own fullscreen toggle).
+ * Header row for the Trial Panel: New Search (no open/close state, so no
+ * highlight) plus Search History, and — mobile only — Open Chat (desktop
+ * never needs a chat toggle here: Chat is either part of the default dual
+ * layout or reached via its own fullscreen toggle).
+ *
+ * These are content actions, so they carry text labels; window controls
+ * (fullscreen) stay icon-only. Labels only show when the nearest
+ * `@container` (the panel/chat header) is ≥ @xl — narrower than that they
+ * collapse back to icons so a long dynamic title isn't squeezed.
  */
 function TrialPanelHeaderIcons({
   isMobile,
@@ -1100,18 +1110,20 @@ function TrialPanelHeaderIcons({
   chatOpen?: boolean;
   onToggleChat?: () => void;
 }) {
-  const iconClass = (active: boolean) =>
-    `p-1.5 rounded-lg transition-colors ${
+  const buttonClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 h-7 px-1.5 @xl:pl-2 @xl:pr-2.5 rounded-lg text-[0.8125rem] font-semibold transition-colors ${
       active
         ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400"
-        : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
     }`;
+  const labelClass = "hidden @xl:inline";
   return (
     <div className="flex items-center gap-0.5">
       <Tooltip label="New search">
         <ThreadListPrimitive.New asChild>
-          <button aria-label="New search" className={iconClass(false)}>
+          <button aria-label="New search" className={buttonClass(false)}>
             <Plus className="w-4 h-4" strokeWidth={2} />
+            <span className={labelClass}>New search</span>
           </button>
         </ThreadListPrimitive.New>
       </Tooltip>
@@ -1120,9 +1132,10 @@ function TrialPanelHeaderIcons({
           onClick={onToggleHistory}
           aria-label="Search history"
           aria-pressed={historyOpen}
-          className={iconClass(historyOpen)}
+          className={buttonClass(historyOpen)}
         >
           <History className="w-4 h-4" strokeWidth={2} />
+          <span className={labelClass}>History</span>
         </button>
       </Tooltip>
       {isMobile && (
@@ -1131,9 +1144,10 @@ function TrialPanelHeaderIcons({
             onClick={onToggleChat}
             aria-label="Open chat"
             aria-pressed={chatOpen}
-            className={iconClass(!!chatOpen)}
+            className={buttonClass(!!chatOpen)}
           >
             <MessageSquareText className="w-4 h-4" strokeWidth={2} />
+            <span className={labelClass}>Chat</span>
           </button>
         </Tooltip>
       )}

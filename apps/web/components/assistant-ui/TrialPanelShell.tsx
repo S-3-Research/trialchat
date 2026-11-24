@@ -1,5 +1,5 @@
 "use client";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -10,7 +10,7 @@ export const PANEL_PADDING_X = "px-6 xl:px-8";
 export const PANEL_BLEED_X = "-mx-6 xl:-mx-8";
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, scrollResetKey, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
@@ -47,19 +47,29 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
    * scroll area within a parent scroll area (both independently faded)
    * otherwise visibly doubles up the fade band at the shared edge. */
   selfScrollingBody?: boolean;
+  /** Scrolls the body back to the top whenever this value changes — e.g.
+   * when the result list is swapped for its loading skeleton and back. */
+  scrollResetKey?: unknown;
   children: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  return <section aria-label={ariaLabel ?? title} className="w-full h-full flex flex-col pt-6 pb-6 min-w-0">
-    <div className={`flex items-center justify-between mb-3 shrink-0 ${PANEL_PADDING_X}`}>
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [scrollResetKey]);
+  const hasWindowControls = !!(onToggleFullscreen || fullscreenDisabled || onClose);
+  // `@container` lets header actions (see AssistantPanel.tsx's
+  // TrialPanelHeaderIcons) show text labels only when the panel is wide enough.
+  return <section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-6 pb-6 min-w-0">
+    <div className={`flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2 min-w-0">
         <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
         </h2>
         {statusBadge}
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
         {headerActions}
+        {headerActions && hasWindowControls && <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />}
         {(onToggleFullscreen || fullscreenDisabled) && (
           <Tooltip label={fullscreenDisabled ? "Fullscreen unavailable for bookmarked trials" : isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
             <button

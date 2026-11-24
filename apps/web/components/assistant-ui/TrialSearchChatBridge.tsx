@@ -93,6 +93,27 @@ function isRefinementOf(
   return nextConditions.some((c) => prev.has(c.toLowerCase()));
 }
 
+/**
+ * Whether Chat is currently running a `trial_search` tool call whose result
+ * hasn't landed in the Panel yet. Lets the Trial Panel show its loading
+ * state while the agent searches, not only after the result arrives.
+ *
+ * Only looks at the last message, and only while the thread is running, so a
+ * cancelled/errored run can never leave the Panel stuck in a loading state.
+ */
+export function usePendingChatTrialSearch(): boolean {
+  return useAuiState((s) => {
+    if (!s.thread.isRunning) return false;
+    const parts = ((s.thread.messages.at(-1) as { parts?: unknown } | undefined)?.parts ?? []) as RawToolCallPart[];
+    return parts.some(
+      (p) =>
+        p.type === "tool-call" &&
+        p.toolName === "trial_search" &&
+        (p.status?.type === "running" || p.status?.type === "requires-action")
+    );
+  });
+}
+
 export function TrialSearchChatBridge() {
   const messages = useAuiState((s) => s.thread.messages);
   const { search, threadKey, isHydrating, ingestChatToolResult } = useTrialSearch();
