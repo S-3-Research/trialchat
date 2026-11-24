@@ -13,6 +13,13 @@ export type TrialLocation = {
   city?: string;
   state?: string;
   country?: string;
+  zipcode?: string;
+  facility_name?: string;
+  /** This site's own recruitment status (can differ from the trial's). */
+  recruitment_status?: string;
+  map_link?: string;
+  /** Distance from the searched location, when the search had one. */
+  distance_miles?: number;
 };
 
 export type TrialMatchReport = {
@@ -37,6 +44,13 @@ export type Trial = {
   min_age?: number;
   max_age?: number;
   links?: string[];
+  official_links?: string[];
+  sex?: string;
+  /** "YYYY", "YYYY-MM" or "YYYY-MM-DD". */
+  start_date?: string;
+  end_date?: string;
+  study_type?: string;
+  allow_healthy_volunteers?: boolean;
 };
 
 /** Structured criteria for a trial search — mirrors the external trials API. */

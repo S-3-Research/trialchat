@@ -280,17 +280,35 @@ body {
   .sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
     background: rgba(148, 163, 184, 0.6);
   }
-  /* Firefox */
-  .sidebar-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-  .sidebar-scrollbar:hover {
-    scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+  /* Firefox only: Chrome 121+ also honors the standard scrollbar-width /
+     scrollbar-color properties, and once they're set it ignores the
+     ::-webkit-scrollbar rules above — which turned this 4px bar into a 13px
+     grey strip beside the Trial Panel cards. */
+  @supports not selector(::-webkit-scrollbar) {
+    .sidebar-scrollbar {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .sidebar-scrollbar:hover {
+      scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+    }
   }
 }
 
 @layer utilities {
+  /* Hides the native scrollbar where <BarScrollIndicator> stands in for it. */
+  .bar-scroll {
+    scrollbar-width: none;
+  }
+  .bar-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
   .scroll-mask {
     mask-image: linear-gradient(to bottom, transparent, black 2rem, black calc(100% - 2rem), transparent);
     -webkit-mask-image: linear-gradient(to bottom, transparent, black 2rem, black calc(100% - 2rem), transparent);

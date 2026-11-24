@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   PanelRight,
@@ -12,7 +12,9 @@ import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchState } from "@/lib/types/trialSearch";
 import { TrialPanelShell, PANEL_PADDING_X } from "./TrialPanelShell";
 import { TrialCard, toTitleCase } from "./TrialCard";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { TrialSearchStartForm } from "./TrialSearchStartForm";
+import { TrialDetailsSheet } from "./TrialDetailsSheet";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { TransientBadge } from "@/components/ui/TransientBadge";
 
@@ -50,12 +52,9 @@ import { TransientBadge } from "@/components/ui/TransientBadge";
  * component just picks `"new"` when there's no active search yet and
  * `"refine"` once one exists, and exposes a single, unified entry point.
  *
- * Chips beyond `MAX_VISIBLE_CHIPS` collapse into a "+N more" pill whose
- * `title` attribute (native tooltip) lists the remaining criteria, so the
- * row never wraps into multiple lines just because a search has many
- * active filters.
+ * The chips stay on one line however many filters are active: the row
+ * scrolls sideways and fades at whichever edge has more chips behind it.
  */
-const MAX_VISIBLE_CHIPS = 3;
 
 function buildCriteriaChips(search: TrialSearchState): string[] {
   const c = search.criteria;
@@ -77,8 +76,6 @@ function buildCriteriaChips(search: TrialSearchState): string[] {
 function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCancel: () => void; editing: boolean }) {
   const { search } = useTrialSearch();
   const chips = buildCriteriaChips(search);
-  const visible = chips.slice(0, MAX_VISIBLE_CHIPS);
-  const overflow = chips.slice(MAX_VISIBLE_CHIPS);
   // Edited filters call the trial-search API directly and save straight
   // into the thread's checkpoint (contexts/TrialSearchContext.tsx), which
   // conflicts with a chat run holding the same checkpoint locked — the
@@ -98,31 +95,23 @@ function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCanc
        * growing a second pinned-to-the-bottom button — keeps the control
        * that opened edit mode as the one place to back out of it too.
        */}
-      <div className="grid grid-cols-[1fr_auto] items-start gap-2 mt-1">
-        <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-          {visible.map((chip) => (
+      <div className="grid grid-cols-[1fr_auto] items-center gap-3 mt-1">
+        <ScrollRow className="gap-1.5">
+          {chips.map((chip) => (
             <span
               key={chip}
               title={chip}
-              className="text-xs px-2 py-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 max-w-[9rem] truncate"
+              className="text-xs px-2 py-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 max-w-[14rem] truncate"
             >
               {toTitleCase(chip)}
             </span>
           ))}
-          {overflow.length > 0 && (
-            <span
-              title={overflow.join(", ")}
-              className="text-xs px-2 py-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 cursor-default"
-            >
-              +{overflow.length} more
-            </span>
-          )}
-        </div>
+        </ScrollRow>
         {editing ? (
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 flex items-center pr-2 pt-1 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            className="shrink-0 flex items-center pr-2 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
           >
             <X className="w-3 h-3" strokeWidth={2} />
             Cancel
@@ -133,7 +122,7 @@ function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCanc
             onClick={onEdit}
             disabled={isRunning}
             title={isRunning ? "Wait for the current chat response to finish" : undefined}
-            className="shrink-0 flex items-center pr-2 pt-1 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline"
+            className="shrink-0 flex items-center pr-2 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline"
           >
             <Pencil className="w-3 h-3" strokeWidth={2} />
             Edit filters
@@ -147,7 +136,7 @@ function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCanc
 function EmptyState() {
   const { search, updateTrialSearch } = useTrialSearch();
   return (
-    <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-4 py-4 text-sm text-slate-500 dark:text-slate-400 animate-trial-card-enter">
+    <div className="mt-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-4 py-4 text-sm text-slate-500 dark:text-slate-400 animate-trial-card-enter">
       <p className="mb-3">No trials match all current criteria.</p>
       <div className="flex flex-col gap-2">
         {search.criteria.pref_distance !== undefined && (
@@ -195,9 +184,9 @@ function EmptyState() {
  */
 function TrialPanelSkeleton() {
   return (
-    <div className="w-full h-full flex flex-col pt-4 pb-5 min-w-0">
-      <div className={`flex items-center justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
-        <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+    <div className="w-full h-full flex flex-col pt-6 pb-6 min-w-0">
+      <div className={`flex items-center justify-between mb-3 shrink-0 ${PANEL_PADDING_X}`}>
+        <span className="text-lg leading-7 font-semibold text-slate-900 dark:text-white">
           Trial Panel
         </span>
       </div>
@@ -228,6 +217,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     clearAskedTrials,
     panelToast,
     showPanelToast,
+    updateTrialSearch,
   } = useTrialSearch();
 
   // Single subscription for the whole panel (not one per card) — the
@@ -263,6 +253,86 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   const toast = panelToast;
   const show = showPanelToast;
   const lastShownChangeIdRef = useRef<string | undefined>(undefined);
+
+  // Details sheet: the open trial lives in the URL (?trial=NCT…) so Back
+  // closes it and the link is shareable. Uses the History API directly
+  // (Next's app router keeps in sync with it) rather than useSearchParams,
+  // which would require a Suspense boundary around the panel.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const pushedDetailRef = useRef(false);
+  useEffect(() => {
+    const sync = () => {
+      const id = new URLSearchParams(window.location.search).get("trial");
+      setDetailId(id);
+      if (!id) pushedDetailRef.current = false;
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  // `replace` (stepping to the previous/next trial inside the sheet) swaps
+  // the URL in place so Back still returns to the list in one step.
+  const openDetails = useCallback((id: string, replace = false) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("trial", id);
+    if (replace) {
+      window.history.replaceState(window.history.state, "", url);
+    } else {
+      window.history.pushState(window.history.state, "", url);
+      pushedDetailRef.current = true;
+    }
+    setDetailId(id);
+  }, []);
+  // "Next" on the last loaded result fetches the next page, then advances
+  // once it arrives: holds the index we were on when that was requested.
+  const advanceFromRef = useRef<number | null>(null);
+  useEffect(() => {
+    const from = advanceFromRef.current;
+    if (from === null) return;
+    const next = search.results[from + 1];
+    if (next?.id) {
+      advanceFromRef.current = null;
+      openDetails(next.id, true);
+    } else if (search.status !== "loading-more" && search.status !== "success") {
+      advanceFromRef.current = null; // the page failed to load
+    }
+  }, [search.results, search.status, openDetails]);
+  const closeDetails = useCallback(() => {
+    if (pushedDetailRef.current) {
+      window.history.back(); // popstate clears detailId
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("trial");
+    window.history.replaceState(window.history.state, "", url);
+    setDetailId(null);
+  }, []);
+
+  // Filling in a missing detail from the details sheet re-runs the search.
+  // If the trial still matches, the sheet stays open and its "Your
+  // situation" rows show the new verdict. If not, it's no longer in the
+  // results: close the sheet and say why (deferred so it replaces the
+  // generic "Filters updated" toast fired by the same search).
+  const recheckRef = useRef<{ id: string; started: boolean } | null>(null);
+  const [rechecking, setRechecking] = useState(false);
+  useEffect(() => {
+    const pending = recheckRef.current;
+    if (!pending) return;
+    // Ignore the render where criteria changed but the search hasn't started.
+    if (search.status === "searching") {
+      pending.started = true;
+      return;
+    }
+    if (!pending.started) return;
+    const id = pending.id;
+    recheckRef.current = null;
+    setRechecking(false);
+    if (search.status !== "success") return;
+    if (!search.results.some((t) => t.id === id)) {
+      closeDetails();
+      setTimeout(() => showPanelToast("That trial isn't a match for your details", "info"), 0);
+    }
+  }, [search.status, search.results, closeDetails, showPanelToast]);
   useEffect(() => {
     const event = search.lastChangeEvent;
     if (!event || event.id === lastShownChangeIdRef.current) return;
@@ -278,6 +348,19 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   if (isHydrating) return <TrialPanelSkeleton />;
 
   const { results, pagination, status } = search;
+  // Pins/unpins a trial as Chat context. When pinning, also bring Chat into
+  // view (mobile sheet / out of Trial-fullscreen) so the user can type.
+  const selectForChat = (id: string) => {
+    if (!(search.selectedTrialIds ?? []).includes(id)) onAsk?.("");
+    toggleTrialSelection(id);
+  };
+  const detailIndex = detailId ? results.findIndex((t) => t.id === detailId) : -1;
+  const detailTrial = detailIndex >= 0 ? results[detailIndex] : undefined;
+  const prevId = detailIndex > 0 ? results[detailIndex - 1].id : undefined;
+  const nextId = detailIndex >= 0 ? results[detailIndex + 1]?.id : undefined;
+  const canLoadNext = detailIndex === results.length - 1 && pagination.hasNextPage && status === "success";
+  // Only label a row's recruitment status when it tells results apart.
+  const statusVaries = new Set(results.map((t) => t.recruitment_status?.toLowerCase())).size > 1;
 
   // TrialSearchStartForm manages its own internal scroll region (so its
   // CTA footer can stay pinned outside of it) — whenever it's the thing
@@ -302,6 +385,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     : "No matching trials";
 
   return (
+    <div className="relative w-full h-full">
     <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
@@ -348,14 +432,16 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
           )}
 
           {!editingFilters && status === "error" && (
-            <div className="text-sm text-red-600 dark:text-red-400 mb-2">
+            <div className="text-sm text-red-600 dark:text-red-400 mt-4 mb-2">
               {search.error ?? "Something went wrong."}
             </div>
           )}
 
           {!editingFilters && results.length === 0 && status === "success" && <EmptyState />}
 
-          {!editingFilters && results.map((trial, i) => (
+          {!editingFilters && results.length > 0 && (
+          <div className="flex flex-col gap-3 pt-4">
+          {results.map((trial, i) => (
             <TrialCard
               key={trial.id ?? i}
               trial={trial}
@@ -363,7 +449,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
               selected={(search.selectedTrialIds ?? []).includes(trial.id ?? "")}
               asked={(search.askedTrialIds ?? []).includes(trial.id ?? "")}
               locked={isRunning}
-              onToggleSelect={() => trial.id && toggleTrialSelection(trial.id)}
+              onToggleSelect={() => trial.id && selectForChat(trial.id)}
               onAsked={() => trial.id && markTrialAsked(trial.id)}
               onAsk={(question) => {
                 // Lets the parent (AssistantPanel.tsx) expand the
@@ -377,11 +463,15 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
               }}
               sourceThreadId={remoteId}
               sourceSearchId={search.id}
+              onOpenDetails={trial.id ? () => openDetails(trial.id!) : undefined}
+              showStatus={statusVaries}
             />
           ))}
+          </div>
+          )}
 
           {!editingFilters && status === "searching" && results.length === 0 && (
-            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 py-2">
+            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 pt-4 pb-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
               Updating results…
             </div>
@@ -396,7 +486,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
            * summary (no pages left) once it resolves.
            */}
           {!editingFilters && results.length > 0 && (status === "success" || status === "loading-more") && (
-            <div className="flex justify-center pt-1 pb-3">
+            <div className="flex justify-center pt-5 pb-4">
               {status === "loading-more" ? (
                 <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 py-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
@@ -426,6 +516,40 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
             </div>
           )}
     </TrialPanelShell>
+    <TrialDetailsSheet
+      trial={detailTrial}
+      open={!!detailTrial}
+      onClose={closeDetails}
+      askDisabled={isRunning}
+      criteria={search.criteria}
+      checking={rechecking}
+      onUpdateCriteria={(patch) => {
+        if (!detailTrial?.id) return;
+        recheckRef.current = { id: detailTrial.id, started: false };
+        setRechecking(true);
+        updateTrialSearch(patch, "panel");
+      }}
+      position={detailIndex >= 0 ? { index: detailIndex, total: Math.max(pagination.total ?? 0, results.length) } : undefined}
+      onPrev={prevId ? () => openDetails(prevId, true) : undefined}
+      onNext={
+        nextId
+          ? () => openDetails(nextId, true)
+          : canLoadNext
+          ? () => {
+              advanceFromRef.current = detailIndex;
+              loadNextTrialSearchPage();
+            }
+          : undefined
+      }
+      onAsk={(question) => {
+        if (detailTrial?.id) markTrialAsked(detailTrial.id);
+        onAsk?.(question);
+        aui.thread.append(question);
+      }}
+      sourceThreadId={remoteId}
+      sourceSearchId={search.id}
+    />
+    </div>
   );
 }
 

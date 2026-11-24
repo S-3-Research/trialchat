@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ChatStarterPrompt } from "@/lib/types/prompts";
+import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { GetTrialsToolUI, WebSearchToolUI, KnowledgeBaseToolUI, ThinkingAccordion, ThinkingDots, ThreadThinkingIndicator } from "@/components/assistant-ui/tool-ui";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
@@ -49,6 +50,15 @@ import { Tooltip } from "@/components/ui/Tooltip";
  * place for the values to drift out of sync.
  */
 const CONTENT_MAX_WIDTH = "max-w-[52rem]";
+
+/**
+ * Horizontal inset of the chat column, driven by the column's own width
+ * (container queries) rather than the viewport: 24px when narrow, 32px
+ * once it's ≥27rem (the dual layout from ~1270px up, matching the Trial
+ * Panel's xl padding), 40px when chat is the wide/fullscreen surface.
+ * Needs an `@container` ancestor that spans the chat column.
+ */
+export const CHAT_PADDING_X = "px-6 @[27rem]:px-8 @2xl:px-10";
 
 /**
  * Chat-side half of "Plan A" (the Trial-Panel header badge, in
@@ -134,19 +144,23 @@ export const Thread: FC<{
   prompts: ChatStarterPrompt[];
   isScoped?: boolean;
 }> = ({ placeholder, greeting, prompts, isScoped = false }) => {
-  // The top fade mask + offset exist to make room for ChatSurface's floating
-  // "Find matching trials" CTA pill, which is hidden while `isScoped`
-  // (bookmark-snapshot / scoped conversations). Shrink both so scoped
-  // threads don't lose their first messages to an unnecessary fade.
-  const topInset = isScoped ? "1rem" : "2rem";
+  // Short top fade, matched by the viewport's `pt-3` so the first message
+  // starts just below it. (It used to be taller to clear a floating "Find
+  // matching trials" pill that no longer lives in the chat column.)
+  const topInset = "0.75rem";
   // Drives TrialPanelChangeNotice's pruning (see that component's doc
   // comment) — needs the live message count to detect "a new message
   // has been appended since this notice fired".
   const messageCount = useAuiState((s) => s.thread.messages.length);
+  const viewportRef = useRef<HTMLDivElement>(null);
   return (
     <ThreadPrimitive.Root className="@container flex flex-col h-full w-full bg-transparent">
+      {/* Non-scrolling wrapper so the bar indicator can sit beside (not
+          inside, and not under the fade mask of) the scrolling viewport. */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
       <ThreadPrimitive.Viewport
-        className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 @2xl:px-10 pb-4 pt-8 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
+        ref={viewportRef}
+        className={`flex-1 min-h-0 overflow-y-auto bar-scroll ${CHAT_PADDING_X} pb-4 pt-3 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
         style={{
           maskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
@@ -188,8 +202,10 @@ export const Thread: FC<{
           <ThreadThinkingIndicator />
         </div>
       </ThreadPrimitive.Viewport>
+      <BarScrollIndicator target={viewportRef} />
+      </div>
 
-      <div className="shrink-0 px-6 @2xl:px-10 pb-6 pt-2">
+      <div className={`shrink-0 ${CHAT_PADDING_X} pb-6 pt-2`}>
         <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH}`}>
           <Composer placeholder={placeholder} />
         </div>
@@ -216,8 +232,7 @@ const ThreadWelcome: FC<{ greeting: string; prompts: ChatStarterPrompt[] }> = ({
   prompts,
 }) => {
   return (
-    // Top-aligned; `pt-10` clears the viewport's top fade mask and the
-    // floating "Find matching trials" pill above it.
+    // Top-aligned, right below the viewport's short top fade.
     <div className={`flex-1 flex flex-col mx-auto w-full ${CONTENT_MAX_WIDTH} justify-start pt-1 gap-6`}>
       <p className="text-xl @lg:text-2xl font-semibold text-slate-800 dark:text-slate-100 tracking-tight leading-snug">
         {greeting}
@@ -273,7 +288,7 @@ const UserMessage: FC = () => {
 const AssistantMessage: FC = () => {
   return (
     <MessagePrimitive.Root className="group flex justify-start">
-      <div className="max-w-[92%] w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100 text-base leading-[1.7]">
+      <div className="max-w-[92%] w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100 text-base leading-[1.6]">
         {/*
          * `reasoning` parts only exist when the branch node's model runs
          * on OpenAI's Responses API with `reasoning.summary` enabled (see
@@ -387,9 +402,11 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
   return (
     <ComposerPrimitive.Root
       onSubmit={markScopedTrialsAsked}
-      className="flex flex-col gap-1.5 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 px-3 py-2.5 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)]">
+      // Same pill as the Trial details ask box: 56px tall for one line
+      // (grows with multi-line input), 20px text inset.
+      className="flex flex-col justify-center gap-1.5 min-h-14 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-3 pr-2.5 py-2 focus-within:border-blue-400 dark:focus-within:border-blue-500 transition-colors shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)]">
       {scopedTrials.length > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap px-2 pt-0.5 pb-1">
+        <div className="flex items-center gap-1.5 flex-wrap px-2 pt-1">
           {scopedTrials.map((trial) => (
             <span
               key={trial.id}
@@ -415,11 +432,11 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
       <AuiIf condition={(s) => s.composer.dictation != null}>
         <ComposerPrimitive.DictationTranscript className="px-2 text-[13px] text-blue-500 dark:text-blue-400 italic" />
       </AuiIf>
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-1.5">
         <ComposerPrimitive.Input
-          placeholder={scopedTrials.length > 0 ? "Ask about this trial..." : placeholder}
+          placeholder={scopedTrials.length > 0 ? "Ask about this trial…" : placeholder}
           rows={1}
-          className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[15px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-40 px-2 py-2 sidebar-scrollbar"
+          className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[15px] leading-[1.5] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-40 px-2 py-[7px] sidebar-scrollbar"
         />
         {/* Native assistant-ui dictation — enabled whenever the runtime has a
             DictationAdapter configured (see lib/voiceDictationAdapters.ts).

@@ -16,7 +16,7 @@ import { useTrialSearchOptional } from "@/contexts/TrialSearchContext";
  * with `children` (e.g. the "#NN" label) rendered alongside it. `trial` is captured
  * into the bookmark as-is — it's the only copy of this trial's data any frozen
  * conversation built from it will ever see. */
-export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; pillClassName?: string; children?: ReactNode }) {
+export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, iconClassName = "h-3 w-3", showLabel, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; pillClassName?: string; /** Icon size for the `pillClassName` variant. */ iconClassName?: string; /** `pillClassName` variant: icon followed by "Save" / "Saved". */ showLabel?: boolean; children?: ReactNode }) {
   const { ready, error, isTrialBookmarked, setBookmarked } = useBookmarks();
   const trialId = trial.id!;
   const active = isTrialBookmarked(trialId);
@@ -35,19 +35,20 @@ export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact,
     e.stopPropagation();
     const next = !active;
     setBookmarked(trialId, next, toTrialSnapshot(trial), { sourceThreadId, sourceSearchId });
-    show(next ? "Bookmarked" : "Bookmark removed", next ? "success" : "info");
+    show(next ? "Saved to Bookmarks" : "Removed from Bookmarks", next ? "success" : "info");
   };
 
   if (pillClassName) {
+    const pill = <button type="button" disabled={!ready} aria-pressed={active}
+      aria-label={showLabel ? `${active ? "Saved" : "Save"} ${trialId}${active ? " (remove from Bookmarks)" : " to Bookmarks"}` : `${active ? "Remove bookmark for" : "Bookmark"} ${trialId}`}
+      className={`${pillClassName} group active:scale-95 transition-[color,background-color,transform] duration-150 disabled:opacity-40 disabled:active:scale-100 ${showLabel ? "" : "hover:brightness-95 dark:hover:brightness-125"}`}
+      onClick={onClick}>
+      {children}
+      <Bookmark className={`${iconClassName} transition-transform duration-150 group-hover:scale-110`} fill={active ? "currentColor" : "none"} />
+      {showLabel && (active ? "Saved" : "Save")}
+    </button>;
     return <AnchoredTransientBadge toast={trialSearch ? null : toast}>
-      <Tooltip label={active ? "Remove bookmark" : "Bookmark trial"}>
-        <button type="button" disabled={!ready} aria-pressed={active} aria-label={`${active ? "Remove bookmark for" : "Bookmark"} ${trialId}`}
-          className={`${pillClassName} group hover:brightness-95 dark:hover:brightness-125 active:scale-95 transition-transform duration-150 disabled:opacity-40 disabled:active:scale-100`}
-          onClick={onClick}>
-          {children}
-          <Bookmark className="h-3 w-3 transition-transform duration-150 group-hover:scale-125" fill={active ? "currentColor" : "none"} />
-        </button>
-      </Tooltip>
+      {showLabel ? pill : <Tooltip label={active ? "Remove bookmark" : "Bookmark trial"}>{pill}</Tooltip>}
     </AnchoredTransientBadge>;
   }
 

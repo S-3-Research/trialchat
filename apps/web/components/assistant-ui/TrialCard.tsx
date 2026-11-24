@@ -1,28 +1,28 @@
 "use client";
-import { useState } from "react";
-import { MapPin, Check, X as XIcon, ExternalLink, MessageCircle, Cake, FileText, ClipboardList, ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { X as XIcon, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
 import type { Trial } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { useBookmarks } from "@/hooks/useBookmarks";
-/** Normalizes inconsistent API casing (e.g. "SAN DIEGO", "san diego") to Title Case for display. */
-export function toTitleCase(s: string): string {
-  return s.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
-}
+import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
+
+export { toTitleCase };
 
 /** "phase_2_phase_3" → "Ph. 2/3"-style short form for the phase badge. */
-function abbreviatePhase(phase: string): string {
+export function abbreviatePhase(phase: string): string {
   const nums = phase.match(/\d+/g);
   if (!nums?.length) return phase.replace(/_/g, " ");
   return `Phase ${nums.join("/")}`;
 }
 
 /** Shortens verbose recruitment_status enum values for the compact badge. */
-function abbreviateStatus(status: string): string {
+export function abbreviateStatus(status: string): string {
   const map: Record<string, string> = {
     recruiting: "Recruiting",
-    not_yet_recruiting: "Not Yet Recruiting",
+    not_yet_recruiting: "Not yet recruiting",
     active_not_recruiting: "Active",
-    enrolling_by_invitation: "By Invitation",
+    enrolling_by_invitation: "By invitation",
     completed: "Completed",
     terminated: "Terminated",
     suspended: "Suspended",
@@ -30,14 +30,6 @@ function abbreviateStatus(status: string): string {
     unknown_status: "Unknown",
   };
   return map[status.toLowerCase()] ?? status.replace(/_/g, " ");
-}
-
-function formatLocation(t: Trial): string | null {
-  const loc = t.locations?.[0];
-  if (!loc) return null;
-  const city = loc.city ? toTitleCase(loc.city) : undefined;
-  const state = loc.state ? (loc.state.length === 2 ? loc.state.toUpperCase() : toTitleCase(loc.state)) : undefined;
-  return [city, state].filter(Boolean).join(", ") || (loc.country ? toTitleCase(loc.country) : null);
 }
 
 /**
@@ -53,6 +45,9 @@ const CRITERIA_INLINE_RE = /^\s*((?:key\s+)?(?:inclusion|exclusion)\s+criteria)\
 const LIST_ITEM_RE = /^(?:[-*\u2022]|\d+[.)])\s+(.*)$/;
 
 type EligibilitySection = { heading: string | null; lines: string[] };
+
+const MENU_ITEM_CLS =
+  "flex w-full items-center gap-2 text-left px-3 py-2 [@media(hover:none)]:py-3 text-[0.8125rem] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800";
 
 function parseEligibilityText(text: string): EligibilitySection[] {
   const rawLines = text
@@ -81,16 +76,33 @@ function parseEligibilityText(text: string): EligibilitySection[] {
   return sections.length ? sections : [{ heading: null, lines: rawLines }];
 }
 
-function EligibilityText({ text }: { text: string }) {
+/**
+ * `columns`: lay inclusion and exclusion out side by side (each in a tinted
+ * box) when the nearest `@container` ancestor is wide enough; stacked
+ * otherwise. Without it, sections are a plain vertical list.
+ */
+export function EligibilityText({ text, columns }: { text: string; columns?: boolean }) {
   const sections = parseEligibilityText(text);
   return (
-    <div className="space-y-3">
+    <div className={columns ? "grid items-start gap-4 @xl:grid-cols-2" : "space-y-3"}>
       {sections.map((section, i) => {
         const isList = section.lines.some((line) => LIST_ITEM_RE.test(line));
+        const box = !columns
+          ? undefined
+          : !section.heading
+          ? "@xl:col-span-2"
+          : /exclusion/i.test(section.heading)
+          ? "rounded-2xl p-4 bg-rose-50/70 dark:bg-rose-500/10"
+          : "rounded-2xl p-4 bg-emerald-50/70 dark:bg-emerald-500/10";
         return (
-          <div key={i}>
+          <div key={i} className={box}>
             {section.heading && (
-              <h4 className="text-[0.75rem] font-bold text-slate-700 dark:text-slate-200 mb-1">
+              <h4 className="flex items-center gap-1.5 text-[0.875em] font-semibold text-slate-800 dark:text-slate-100 mb-1.5">
+                {/exclusion/i.test(section.heading) ? (
+                  <CircleX className="w-4 h-4 shrink-0 text-red-500" strokeWidth={2} />
+                ) : /inclusion/i.test(section.heading) ? (
+                  <CircleCheck className="w-4 h-4 shrink-0 text-emerald-500" strokeWidth={2} />
+                ) : null}
                 {section.heading}
               </h4>
             )}
@@ -116,38 +128,13 @@ function EligibilityText({ text }: { text: string }) {
   );
 }
 
-function MatchReports({ trial, asked }: { trial: Trial; asked?: boolean }) {
-  if (!trial.reports?.length) return null;
-  return (
-    <div
-      className={`flex flex-wrap gap-x-4 gap-y-2 mb-4 ${
-        asked
-          ? "bg-emerald-50/50 dark:bg-emerald-900/10 p-2 rounded-lg border border-emerald-100 dark:border-emerald-800/50"
-          : ""
-      }`}
-    >
-      {trial.reports.map((r) => (
-        <span
-          key={r.filter_type}
-          title={r.result_text}
-          className={`flex items-center gap-1 text-[0.6875rem] ${
-            asked
-              ? "font-bold text-emerald-700 dark:text-emerald-400"
-              : "font-medium text-slate-500 dark:text-slate-400"
-          }`}
-        >
-          {r.result ? (
-            <Check className="w-3.5 h-3.5 text-emerald-500" strokeWidth={3} />
-          ) : (
-            <XIcon className="w-3.5 h-3.5 text-red-500" strokeWidth={3} />
-          )}
-          {toTitleCase(r.filter_type.replace(/_/g, " "))}
-        </span>
-      ))}
-    </div>
-  );
-}
-
+/**
+ * One search result, rendered as a full-width list row (not a card): what
+ * kind of trial it is and its title on the left, how far the nearest site
+ * is on the right. Only information that differs between results is shown —
+ * the recruitment status when it isn't the same for every row, and match
+ * criteria only when one is NOT met.
+ */
 export function TrialCard({
   trial,
   index,
@@ -160,6 +147,8 @@ export function TrialCard({
   sourceThreadId,
   sourceSearchId,
   mode = "search-results",
+  onOpenDetails,
+  showStatus = true,
 }: {
   trial: Trial;
   index: number;
@@ -172,13 +161,39 @@ export function TrialCard({
   sourceThreadId?: string;
   sourceSearchId?: string;
   mode?: "search-results" | "bookmark-snapshot";
+  /** Opens the details sheet; without it, "View details" expands inline. */
+  onOpenDetails?: () => void;
+  /** False when every result shares the same status (then only non-recruiting trials are labelled). */
+  showStatus?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [askMenuOpen, setAskMenuOpen] = useState(false);
+  // The Ask menu is portalled to <body> and positioned from the trigger's
+  // rect: rows are their own containing block / stacking context (entrance
+  // transform + container query), which would otherwise clip the menu to
+  // the row, hide it under the next row, and shrink the click-outside
+  // backdrop to the row's box. Opens upward unless there's no room above.
+  const [askMenu, setAskMenu] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const askMenuOpen = askMenu !== null;
+  useEffect(() => {
+    if (!askMenuOpen) return;
+    // Fixed-positioned, so it can't follow the row: close on scroll/resize.
+    const close = () => setAskMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [askMenuOpen]);
   const { isTrialBookmarked } = useBookmarks();
   const bookmarked = mode !== "bookmark-snapshot" && !!trial.id && isTrialBookmarked(trial.id);
   const phase = trial.phases?.[0];
-  const location = formatLocation(trial);
+  const ages = formatAgeRange(trial.min_age, trial.max_age);
   const trialLabel = trial.title ?? trial.id ?? "this trial";
   const isRecruiting = trial.recruitment_status?.toLowerCase() === "recruiting";
 
@@ -195,7 +210,7 @@ export function TrialCard({
    */
   const sendPresetQuestion = (question: string) => (e: React.MouseEvent) => {
     e.stopPropagation();
-    setAskMenuOpen(false);
+    setAskMenu(null);
     if (locked) return;
     onAsked();
     onAsk(`${question} for "${trialLabel}".`);
@@ -206,241 +221,272 @@ export function TrialCard({
   // glance which trial the in-flight answer belongs to, and prevents
   // firing a second question (or changing selection) mid-run.
   const dimmed = locked && !asked;
+  const nearest = trial.locations?.[0]; // locations are sorted nearest-first
+  const place = nearest ? formatPlace(nearest) : undefined;
+  const moreSites = (trial.locations?.length ?? 0) - 1;
+  const unmet = summarizeMatch(trial).unmet;
+  const statusShown = showStatus || !isRecruiting;
+  const kicker = [
+    phase ? toTitleCase(abbreviatePhase(phase)) : undefined,
+    formatInterventions(trial.intervention_types, 2) ??
+      (trial.study_type ? toTitleCase(trial.study_type.replace(/_/g, " ")) : undefined),
+    ages ? `Ages ${ages}` : undefined,
+  ].filter(Boolean);
+
   return (
     <div
-      className={`relative bg-gradient-to-b from-white to-slate-100 dark:from-slate-800 dark:to-slate-900 rounded-[28px] border-1 p-1.5 mb-4 animate-trial-card-enter transition-[border-color,box-shadow] duration-300 ${
-        dimmed ? "cursor-default" : "cursor-pointer"
+      className={`group/card @container relative rounded-2xl border p-4 xl:p-5 animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
+        dimmed
+          ? "cursor-default"
+          : "cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)]"
       } ${
         asked
-          ? "border-emerald-400/90 dark:border-emerald-400/70 animate-trial-border-pulse"
+          ? "border-emerald-300 dark:border-emerald-500/50 bg-emerald-50/60 dark:bg-emerald-500/10"
           : selected
-            ? "border-blue-300 dark:border-blue-500/50 shadow-lg shadow-blue-200/50 dark:shadow-blue-950/40"
-            : "border-slate-200 dark:border-slate-700/80 shadow-lg shadow-slate-200/50 dark:shadow-black/40"
+          ? "border-blue-300 dark:border-blue-500/50 bg-blue-50/50 dark:bg-blue-500/10"
+          : `border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 ${dimmed ? "" : "hover:border-slate-300 dark:hover:border-slate-600"}`
       }`}
       tabIndex={0}
       aria-label={`${trial.title ?? trial.id ?? "Trial"}${selected ? ", highlighted" : ""}`}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!dimmed) onToggleSelect(); } }}
-      onClick={dimmed ? undefined : onToggleSelect}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!dimmed) (onOpenDetails ?? onToggleSelect)(); } }}
+      onClick={dimmed ? undefined : onOpenDetails ?? onToggleSelect}
     >
-      {/* Dims + locks every other card while a run is in flight. */}
+      {/* Pulsing green outline while Chat is answering about this trial. */}
+      {asked && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -inset-px rounded-[inherit] ring-2 ring-emerald-400/70 dark:ring-emerald-400/50 animate-pulse motion-reduce:animate-none"
+        />
+      )}
+      {/* Dims + locks every other row while a run is in flight. */}
       <div
         aria-hidden
-        className={`pointer-events-none absolute inset-0 rounded-[24px] bg-white/60 dark:bg-slate-950/60 transition-opacity duration-300 ${
+        className={`pointer-events-none absolute -inset-px z-10 rounded-[inherit] bg-white/60 dark:bg-slate-950/60 transition-opacity duration-300 ${
           dimmed ? "opacity-100" : "opacity-0"
         }`}
       />
-      <div
-        className={`p-5 flex flex-col rounded-[24px] ${
-          asked ? "bg-white dark:bg-slate-900/90 relative z-10" : ""
-        }`}
-      >
-        {/* Top bar: recruitment-status dot + label, and #NN index badge */}
-        <div className="flex justify-between items-center mb-4">
-          <div className="flex items-center gap-2">
-            <div
-              className={`w-2 h-2 rounded-full ${
-                isRecruiting
-                  ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"
-                  : "bg-slate-300 dark:bg-slate-600"
-              }`}
-            />
-            <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 tracking-wide">
-              {trial.recruitment_status
-                ? toTitleCase(abbreviateStatus(trial.recruitment_status)).toUpperCase()
-                : "STATUS UNKNOWN"}
+
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:gap-5">
+        {/* What it is */}
+        <div className="flex-1 min-w-0">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mb-1 text-[0.8125rem] text-slate-500 dark:text-slate-400">
+            {/* Result number stays: chat answers may refer to "#2". */}
+            <span className={`font-mono text-xs tabular-nums ${asked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
+              #{index + 1}
             </span>
-            {phase && (
-              <span className="text-[0.625rem] font-bold tracking-wide px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                {toTitleCase(abbreviatePhase(phase))}
+            {statusShown && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                  <span className={`w-1.5 h-1.5 rounded-full ${isRecruiting ? "bg-emerald-500" : "bg-slate-400 dark:bg-slate-500"}`} />
+                  {trial.recruitment_status ? abbreviateStatus(trial.recruitment_status) : "Status unknown"}
+                </span>
+              </>
+            )}
+            {kicker.map((k) => (
+              <span key={k} className="inline-flex items-center gap-x-1.5">
+                <span aria-hidden>·</span>
+                {k}
+              </span>
+            ))}
+            {selected && !asked && (
+              <span className="ml-1 rounded-full bg-blue-100 dark:bg-blue-500/20 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
+                In chat
               </span>
             )}
-          </div>
-          {mode !== "bookmark-snapshot" && trial.id ? (
-            <BookmarkButton
-              trial={trial}
-              sourceThreadId={sourceThreadId}
-              sourceSearchId={sourceSearchId}
-              pillClassName={`flex items-center gap-1 text-[0.625rem] pl-2 pr-1.5 py-1 rounded-full font-mono font-bold shrink-0 transition-colors duration-200 ${
-                asked
-                  ? "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400"
-                  : bookmarked
-                    ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
-              }`}
-            >
-              #{String(index + 1).padStart(2, "0")}
-            </BookmarkButton>
-          ) : (
-            <span
-              className={`flex items-center gap-1 text-[0.625rem] pl-2 pr-1.5 py-1 rounded-full font-mono font-bold shrink-0 transition-colors duration-200 ${
-                asked
-                  ? "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
-              }`}
-            >
-              #{String(index + 1).padStart(2, "0")}
-            </span>
+          </p>
+          <h3
+            className={`text-base font-semibold leading-snug line-clamp-2 transition-colors ${
+              asked
+                ? "text-emerald-700 dark:text-emerald-400"
+                : `text-slate-900 dark:text-white ${dimmed ? "" : "group-hover/card:text-blue-700 dark:group-hover/card:text-blue-300"}`
+            }`}
+          >
+            {trial.title ?? "Untitled trial"}
+          </h3>
+          {trial.conditions?.length ? (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 truncate">{trial.conditions.join(", ")}</p>
+          ) : null}
+          {unmet.length > 0 && (
+            <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
+              {unmet.map((i) => (
+                <span key={i.key} title={i.text} className="inline-flex items-center gap-1">
+                  <XIcon className="w-3.5 h-3.5" strokeWidth={2.75} />
+                  {i.label} doesn&apos;t match
+                </span>
+              ))}
+            </p>
+          )}
+
+          {/* No details sheet (bookmark snapshots): details expand in place. */}
+          {!onOpenDetails && (
+            <>
+              <button
+                type="button"
+                className="mt-2 text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors inline-flex items-center"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpanded((v) => !v);
+                }}
+              >
+                View details
+                <ChevronDown className={`w-3.5 h-3.5 ml-0.5 transition-transform ${expanded ? "rotate-180" : ""}`} strokeWidth={2} />
+              </button>
+              <div className={`accordion-rows ${expanded ? "accordion-open" : "accordion-closed"}`}>
+                <div>
+                  <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-sm text-slate-600 dark:text-slate-300 space-y-2">
+                    {trial.eligibility_summary && <EligibilityText text={trial.eligibility_summary} />}
+                    {trial.links?.length ? (
+                      <div className="flex flex-col gap-1">
+                        {trial.links.map((href) => (
+                          <a
+                            key={href}
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline break-all"
+                          >
+                            <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={2} />
+                            {href}
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
+                    {!trial.eligibility_summary && !trial.links?.length && (
+                      <p className="text-slate-400 dark:text-slate-500">No additional details available.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
-        {/* Typography */}
-        <h3
-          className={`text-[1.0625rem] font-bold leading-snug mb-1.5 line-clamp-3 ${
-            asked ? "text-emerald-700 dark:text-emerald-400" : "text-slate-800 dark:text-white"
-          }`}
-        >
-          {trial.title ?? "Untitled trial"}
-        </h3>
-        {trial.conditions?.length ? (
-          <p className="text-[0.875rem] text-slate-500 dark:text-slate-400 mb-4 line-clamp-2">
-            {trial.conditions.join(", ")}
-          </p>
-        ) : (
-          <div className="mb-4" />
-        )}
-
-        {/* Info pills */}
-        {(location || (trial.min_age !== undefined && trial.max_age !== undefined)) && (
-          <div className="flex flex-wrap gap-2 mb-4">
-            {location && (
-              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-full text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300 shadow-sm">
-                <MapPin
-                  className={`w-3 h-3 shrink-0 ${
-                    asked ? "text-emerald-500" : "text-purple-500 dark:text-purple-400"
-                  }`}
-                  strokeWidth={2}
-                />
-                {location}
-              </div>
+        {/* How far + actions. A fixed right-hand column when the row is wide
+            enough (so distances line up down the list), a single line below
+            the text otherwise. */}
+        <div className="shrink-0 flex items-end justify-between gap-3 @lg:w-[8.5rem] @lg:flex-col @lg:items-end @lg:text-right">
+          <div className="min-w-0 max-w-full">
+            {nearest?.distance_miles != null && (
+              <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900 dark:text-white">
+                {nearest.distance_miles}
+                <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">mi</span>
+              </p>
             )}
-            {trial.min_age !== undefined && trial.max_age !== undefined && (
-              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-full text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300 shadow-sm">
-                <Cake
-                  className={`w-3 h-3 shrink-0 ${
-                    asked ? "text-emerald-500" : "text-purple-500 dark:text-purple-400"
-                  }`}
-                  strokeWidth={2}
-                />
-                {trial.min_age}–{trial.max_age} yrs
-              </div>
+            {place && <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400 truncate">{place}</p>}
+            {moreSites > 0 && (
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                +{moreSites} more {moreSites === 1 ? "site" : "sites"}
+              </p>
             )}
           </div>
-        )}
-
-        <MatchReports trial={trial} asked={asked} />
-
-        <div className={`accordion-rows ${expanded ? "accordion-open" : "accordion-closed"}`}>
-          <div>
-            <div className="mb-4 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 text-[0.8125rem] text-slate-600 dark:text-slate-300 space-y-2">
-              {trial.eligibility_summary && (
-                <EligibilityText text={trial.eligibility_summary} />
+          {mode !== "bookmark-snapshot" && (
+            <div className="flex items-center gap-1">
+              {trial.id && (
+                <BookmarkButton
+                  trial={trial}
+                  sourceThreadId={sourceThreadId}
+                  sourceSearchId={sourceSearchId}
+                  showLabel
+                  iconClassName="w-3.5 h-3.5"
+                  pillClassName={`text-[0.8125rem] font-semibold pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
+                    bookmarked
+                      ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                />
               )}
-              {trial.links?.length ? (
-                <div className="flex flex-col gap-1">
-                  {trial.links.map((href) => (
-                    <a
-                      key={href}
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline break-all"
-                    >
-                      <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={2} />
-                      {href}
-                    </a>
-                  ))}
-                </div>
-              ) : null}
-              {!trial.eligibility_summary && !trial.links?.length && (
-                <p className="text-slate-400 dark:text-slate-500">No additional details available.</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom actions — "View details" as a plain text link (no
-            heavy button chrome, matches the reference's minimal treatment)
-            and "Ask TrialChat" as a soft tinted pill (blue normally,
-            emerald while `asked`) rather than a solid high-shadow button —
-            this row is a secondary action, not the primary card CTA. */}
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors inline-flex items-center"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
-          >
-            View details
-            <ChevronDown
-              className={`w-3.5 h-3.5 ml-0.5 transition-transform ${expanded ? "rotate-180" : ""}`}
-              strokeWidth={2}
-            />
-          </button>
-          {mode !== "bookmark-snapshot" && <div className="relative">
-            <button
-              type="button"
-              disabled={locked}
-              title={locked ? "Wait for the current response to finish" : undefined}
-              className={`text-xs font-semibold transition-colors px-3 py-1.5 rounded-md flex items-center gap-1.5 ${
-                locked
-                  ? "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
-                  : asked
-                    ? "text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20"
-                    : "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20"
-              }`}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (locked) return;
-                setAskMenuOpen((v) => !v);
-              }}
-            >
-              <MessageCircle className="w-3.5 h-3.5" strokeWidth={2} />
-              Ask TrialChat
-            </button>
-            {askMenuOpen && (
-              <>
-                {/* Click-outside backdrop — stopPropagation on the menu itself
-                    keeps clicks inside from also selecting the card underneath. */}
-                <div
-                  className="fixed inset-0 z-10"
+              <div>
+                <button
+                  type="button"
+                  disabled={locked}
+                  title={locked ? "Wait for the current response to finish" : undefined}
+                  aria-label="Ask TrialChat about this trial"
+                  aria-haspopup="menu"
+                  aria-expanded={askMenuOpen}
+                  className={`text-[0.8125rem] font-semibold transition-colors pl-2.5 pr-2 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
+                    locked
+                      ? "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
+                      : asked
+                      ? "text-emerald-700 dark:text-emerald-400 bg-emerald-100 hover:bg-emerald-200/70 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
+                      : selected
+                      ? "text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/25"
+                      : "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20"
+                  }`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setAskMenuOpen(false);
+                    if (locked) return;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setAskMenu((current) =>
+                      current
+                        ? null
+                        : {
+                            right: window.innerWidth - r.right,
+                            ...(r.top < 220 ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }),
+                          }
+                    );
                   }}
-                />
-                {/* Absolutely positioned (not inline flow) so opening the menu
-                    floats over the panel instead of growing the card's own
-                    height and shifting every card below it down. */}
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 bottom-full mb-1.5 z-20 w-44 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-[0_16px_40px_-8px_rgba(15,23,42,0.35)] dark:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.7)] py-1 animate-trial-menu-pop-in"
                 >
-                  <button
-                    type="button"
-                    onClick={sendPresetQuestion("Give me a plain-language summary")}
-                    className="flex w-full items-center gap-2 text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                    Summary
-                  </button>
-                  <button
-                    type="button"
-                    onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")}
-                    className="flex w-full items-center gap-2 text-left px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                    Eligibility
-                  </button>
-                </div>
-              </>
-            )}
-          </div>}
+                  <MessageCircle className="w-3.5 h-3.5" strokeWidth={2} />
+                  Ask
+                  <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${askMenuOpen ? "rotate-180" : ""}`} strokeWidth={2} />
+                </button>
+                {askMenu && createPortal(
+                  <>
+                    {/* Click-outside backdrop — stopPropagation on the menu itself
+                        keeps clicks inside from also opening the row underneath. */}
+                    <div
+                      className="fixed inset-0 z-[60]"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAskMenu(null);
+                      }}
+                    />
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      role="menu"
+                      style={{ ...askMenu, transformOrigin: askMenu.top !== undefined ? "top right" : "bottom right" }}
+                      className="fixed z-[60] w-56 text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 animate-trial-menu-pop-in"
+                    >
+                      {/* Pins this trial as Chat context (the "Re: …" pill on the
+                          composer) so the user can type their own question. */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAskMenu(null);
+                          onToggleSelect();
+                        }}
+                        role="menuitem"
+                        className={MENU_ITEM_CLS}
+                      >
+                        {selected ? (
+                          <MessageSquareX className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                        ) : (
+                          <MessageSquarePlus className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                        )}
+                        {selected ? "Remove from chat" : "Ask my own question"}
+                      </button>
+                      <div className="my-1 border-t border-slate-200/70 dark:border-slate-700/60" />
+                      <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-slate-400 dark:text-slate-500">Quick questions</p>
+                      <button type="button" onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
+                        <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                        Summarize this trial
+                      </button>
+                      <button type="button" onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")} role="menuitem" className={MENU_ITEM_CLS}>
+                        <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                        Explain eligibility
+                      </button>
+                    </div>
+                  </>,
+                  document.body
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

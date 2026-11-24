@@ -1,9 +1,13 @@
 "use client";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 
-export const PANEL_PADDING_X = "pl-6 pr-5";
+// 24px, 32px from xl up (≥1280px, where both panels have room for it).
+export const PANEL_PADDING_X = "px-6 xl:px-8";
+/** Cancels PANEL_PADDING_X so a child (e.g. a result row) can span the panel edge to edge. */
+export const PANEL_BLEED_X = "-mx-6 xl:-mx-8";
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
 export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, children }: {
@@ -45,10 +49,11 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   selfScrollingBody?: boolean;
   children: ReactNode;
 }) {
-  return <section aria-label={ariaLabel ?? title} className="w-full h-full flex flex-col pt-4 pb-5 min-w-0">
-    <div className={`flex items-center justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
+  const scrollRef = useRef<HTMLDivElement>(null);
+  return <section aria-label={ariaLabel ?? title} className="w-full h-full flex flex-col pt-6 pb-6 min-w-0">
+    <div className={`flex items-center justify-between mb-3 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2 min-w-0">
-        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 shrink-0">{title}
+        <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
         </h2>
         {statusBadge}
@@ -82,18 +87,21 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
       // top of the child's own).
       <div className={`relative flex-1 min-h-0 ${PANEL_PADDING_X}`}>{children}</div>
     ) : (
-      <div className="relative flex-1 min-h-0">
-        <div className={`absolute inset-0 overflow-y-auto sidebar-scrollbar ${PANEL_PADDING_X} pt-4 pb-2`}>
+      // The hairline separates the header zone (title + criteria) from the
+      // scrolling list. No top padding/fade here: list rows bring their own
+      // vertical padding and run edge to edge up to the line.
+      <div className="relative flex-1 min-h-0 border-t border-slate-200/70 dark:border-slate-700/60">
+        <div ref={scrollRef} className={`absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} pb-2`}>
           {children}
         </div>
+        <BarScrollIndicator target={scrollRef} className="z-10" />
         {/* Simple gradient-overlay fade instead of a `mask-image` on the
-         * scroll container itself — two thin pointer-events-none divs
-         * layered on top of the scroll area's edges, fading from the
+         * scroll container itself — a thin pointer-events-none div
+         * layered on top of the scroll area's bottom edge, fading from the
          * panel's own background color to transparent. Matches the panel
          * chrome's bg (see AssistantPanel.tsx's `bg-white dark:bg-[#181D26]`
          * on the outer rounded-[32px] wrapper) so the fade reads as part of
          * the panel rather than a visible seam. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-white dark:from-[#181D26] to-transparent" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
       </div>
     )}

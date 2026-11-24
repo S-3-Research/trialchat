@@ -481,15 +481,15 @@ export function TrialSearchStartForm({
           list instead (same spot/style as the "Edit filters" link that
           opened it — see TrialPanel.tsx's CriteriaRow), so this bar only
           ever needs the one submit action. */}
-            <div className="shrink-0 pt-3 pb-1 flex items-stretch gap-2">
+            <div className="shrink-0 pt-3 flex items-stretch gap-2">
                 {/* Same look as the home-page Match modal's CTA (shimmering gradient
                     border, white fill, gradient label), sized to the Chat composer
-                    (82px tall, 26px radius). The radius goes inline on the
+                    (56px tall, 26px radius). The radius goes inline on the
                     shimmer-border-btn div itself (the class hardcodes 12px), and the
                     inner button uses 24px so its corners stay concentric inside the
                     2px border. */}
                 <div
-                    className={`shimmer-border-btn flex-1 h-[82px] shadow-lg shadow-blue-500/25 transition-transform ${canSubmit ? "hover:scale-[1.02] active:scale-[0.98]" : "opacity-40 shadow-none"}`}
+                    className={`shimmer-border-btn flex-1 h-14 shadow-lg shadow-blue-500/25 transition-transform ${canSubmit ? "hover:scale-[1.02] active:scale-[0.98]" : "opacity-40 shadow-none"}`}
                     style={{ borderRadius: "26px" }}
                 >
                     <button

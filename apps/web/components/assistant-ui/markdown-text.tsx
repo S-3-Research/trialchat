@@ -56,7 +56,7 @@ const defaultComponents = memoizeMarkdownComponents({
   ),
   p: ({ className, ...props }) => (
     <p
-      className={cx("mb-3 leading-[1.7] last:mb-0", className)}
+      className={cx("mb-3 leading-[1.6] last:mb-0", className)}
       {...props}
     />
   ),

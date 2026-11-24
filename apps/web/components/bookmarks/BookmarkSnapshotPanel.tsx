@@ -17,9 +17,9 @@ export function BookmarkSnapshotPanel({ scope, headerActions }: { scope: TrialSn
     <p>These are the trials included when this conversation started.</p>
     <p>Trial details reflect what was saved at that time and are not refreshed.</p>
   </div>}>
-    {scope.trialIds.map((id, index) => <div key={id}>
-      {!trialsById.has(id) && <p role="status" className="mb-2 text-xs text-slate-500">No saved details for this trial.</p>}
+    <div className="flex flex-col gap-3 pt-4 pb-4">{scope.trialIds.map((id, index) => <div key={id}>
+      {!trialsById.has(id) && <p role="status" className="pt-3 text-xs text-slate-500">No saved details for this trial.</p>}
       <TrialCard mode="bookmark-snapshot" trial={trialsById.get(id) ?? { id, title: id }} index={index} selected={focusedId === id} asked={false} locked={false} onToggleSelect={() => setFocusedId((current) => current === id ? undefined : id)} onAsked={() => undefined} onAsk={() => undefined} />
-    </div>)}
+    </div>)}</div>
   </TrialPanelShell>;
 }

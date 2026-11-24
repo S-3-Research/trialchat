@@ -27,7 +27,15 @@ import { MatchProfileModal } from "@/components/MatchProfileModal";
 import type { MatchProfile } from "@/components/MatchProfileModal";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
-import { PANEL_PADDING_X } from "@/components/assistant-ui/TrialPanelShell";
+import { CHAT_PADDING_X } from "@/components/assistant-ui/thread";
+
+// Chat column title: same size as the Trial Panel's heading, but muted and
+// translucent so it recedes into the (secondary) chat surface.
+const CHAT_TITLE_CLASS = "text-lg leading-7 font-semibold text-slate-400/70 dark:text-slate-500/80 select-none";
+
+// The Search History drawer/sheet is a narrow side list: it keeps a fixed
+// 24px inset instead of the panels' wider xl padding.
+const HISTORY_PADDING_X = "px-6";
 import {
   TrialSearchProvider,
   useTrialSearch,
@@ -61,7 +69,7 @@ import {
  * docked column, and a near-full-width overlay sheet on mobile.
  */
 const CHAT_PANEL_WIDTH_PERCENT = 36;
-const CHAT_PANEL_MOBILE_WIDTH = "min(92%, 30rem)";
+const CHAT_PANEL_MOBILE_WIDTH = "100%";
 
 /**
  * Shared visual shell for the two independent cards that make up the
@@ -73,8 +81,16 @@ const CHAT_PANEL_MOBILE_WIDTH = "min(92%, 30rem)";
  * Mobile keeps a slightly larger radius (only ever one card visible
  * there) to match the old single-card look.
  */
-const PANEL_CARD_CLASS =
-  "rounded-[32px] lg:rounded-[28px] overflow-hidden border border-slate-200/70 dark:border-slate-700/60 bg-white dark:bg-[#181D26] shadow-[0_30px_70px_-24px_rgba(30,41,59,0.25)] dark:shadow-[0_30px_70px_-24px_rgba(0,0,0,0.6)]";
+const PANEL_CARD_BASE =
+  "rounded-[32px] lg:rounded-[28px] overflow-hidden border border-slate-200/70 dark:border-slate-700/60";
+const PANEL_CARD_CLASS = `${PANEL_CARD_BASE} bg-white dark:bg-[#181D26] shadow-[0_30px_70px_-24px_rgba(30,41,59,0.25)] dark:shadow-[0_30px_70px_-24px_rgba(0,0,0,0.6)]`;
+// Chat while it sits beside the Trial Panel ("dual"): a quieter, flat
+// surface so the results read as the primary panel and the (white)
+// composer stands out. When Chat is the only surface it uses the primary
+// look above.
+const PANEL_CARD_SECONDARY_CLASS = `${PANEL_CARD_BASE} bg-slate-50 dark:bg-slate-900/50`;
+// Half the gap between the two cards in "dual" (each card gives up this much).
+const PANEL_GAP_HALF = "0.375rem";
 
 /**
  * === Apple-carousel-style dual/fullscreen transition — TUNING KNOBS ===
@@ -682,7 +698,7 @@ function AssistantPanelBody({
           const trialWidth = isMobile
             ? "100%"
             : layoutMode === "dual"
-            ? `calc(${trialWidthPercent}% - 0.5rem)`
+            ? `calc(${trialWidthPercent}% - ${PANEL_GAP_HALF})`
             : "100%";
           // Search History still squeezes in from the LEFT of the Trial
           // Panel card specifically when this card is the sole fullscreen
@@ -734,6 +750,7 @@ function AssistantPanelBody({
               }}
             >
               <div
+                data-panel-card
                 className={`${PANEL_CARD_CLASS} absolute inset-y-0 left-0 flex flex-col`}
                 style={{
                   width: trialWidth,
@@ -811,7 +828,7 @@ function AssistantPanelBody({
           // BookmarkSnapshotPanel.
           const chatHidden = isMobile || !showChat; // mobile: always the sheet below, never this inline card
           const chatWidthPercent = layoutMode !== "dual" ? 100 : CHAT_PANEL_WIDTH_PERCENT;
-          const chatWidth = layoutMode === "dual" ? `calc(${chatWidthPercent}% - 0.5rem)` : "100%";
+          const chatWidth = layoutMode === "dual" ? `calc(${chatWidthPercent}% - ${PANEL_GAP_HALF})` : "100%";
           // Search History squeezes in from the left of the Chat card
           // specifically when Chat is the sole fullscreen surface
           // ("chat-full") — same internal-flex-row approach as the Trial
@@ -840,11 +857,16 @@ function AssistantPanelBody({
               }}
             >
               <div
-                className={`${PANEL_CARD_CLASS} absolute inset-y-0 right-0 flex flex-col`}
+                data-panel-card
+                className={`${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} absolute inset-y-0 right-0 flex flex-col`}
                 style={{
                   width: chatWidth,
                   pointerEvents: chatHidden ? "none" : "auto",
-                  transition: `width ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${chatDelay}ms`,
+                  transition: [
+                    `width ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${chatDelay}ms`,
+                    `background-color ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE}`,
+                    `box-shadow ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE}`,
+                  ].join(", "),
                 }}
               >
               <div className="relative flex flex-1 min-h-0">
@@ -856,11 +878,11 @@ function AssistantPanelBody({
                 >
                   <SearchHistoryPanelContent onClose={() => setHistoryOpen(false)} />
                 </div>
-                <div className="relative flex flex-1 min-h-0 flex-col">
-                  <div className={`flex items-center justify-between mb-2 shrink-0 pt-4 ${PANEL_PADDING_X}`}>
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Ask TrialChat
-                    </span>
+                {/* `@container` lets the header share the thread's width-based
+                    horizontal inset (CHAT_PADDING_X). */}
+                <div role="region" aria-label="Ask TrialChat" className="@container relative flex flex-1 min-h-0 flex-col">
+                  <div className={`flex items-center justify-between gap-3 shrink-0 pt-6 ${scope ? "mb-2" : ""} ${CHAT_PADDING_X}`}>
+                    <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
                     <div className="flex items-center gap-1">
                       {isChatFullscreen && (
                         <TrialPanelHeaderIcons
@@ -934,12 +956,14 @@ function AssistantPanelBody({
               onClick={() => setMobileSheet(null)}
             />
             <div
-              className="relative h-full bg-white dark:bg-[#181D26] border-l border-slate-200/70 dark:border-slate-700/60 flex flex-col"
+              className={`relative h-full bg-white dark:bg-[#181D26] flex flex-col ${
+                mobileSheet === "history" ? "border-l border-slate-200/70 dark:border-slate-700/60" : ""
+              }`}
               style={{ width: mobileSheet === "history" ? "min(80%, 20rem)" : CHAT_PANEL_MOBILE_WIDTH }}
             >
               {mobileSheet === "history" && (
                 <>
-                  <div className={`flex items-center justify-between mb-2 pt-4 shrink-0 ${PANEL_PADDING_X}`}>
+                  <div className={`flex items-center justify-between mb-2 pt-6 shrink-0 ${HISTORY_PADDING_X}`}>
                     <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                       Search History
                     </span>
@@ -955,7 +979,7 @@ function AssistantPanelBody({
                     </Tooltip>
                   </div>
                   <div
-                    className="flex-1 min-h-0 pb-4"
+                    className="flex-1 min-h-0 pb-6"
                     onClick={(e) => {
                       // Auto-close the sheet after picking/creating a thread.
                       if ((e.target as HTMLElement).closest("button")) {
@@ -963,16 +987,14 @@ function AssistantPanelBody({
                       }
                     }}
                   >
-                    <ThreadListSidebar paddingX={PANEL_PADDING_X} />
+                    <ThreadListSidebar paddingX={HISTORY_PADDING_X} />
                   </div>
                 </>
               )}
               {mobileSheet === "chat" && (
-                <div className="relative flex flex-1 min-h-0 flex-col">
-                  <div className={`flex items-center justify-between mb-2 pt-4 shrink-0 ${PANEL_PADDING_X}`}>
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Ask TrialChat
-                    </span>
+                <div role="region" aria-label="Ask TrialChat" className="@container relative flex flex-1 min-h-0 flex-col">
+                  <div className={`flex items-center justify-between gap-3 pt-6 shrink-0 ${scope ? "mb-2" : ""} ${CHAT_PADDING_X}`}>
+                    <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
                     <Tooltip label="Close chat">
                       <button
                         onClick={() => setMobileSheet(null)}
@@ -1032,8 +1054,8 @@ function AssistantPanelBody({
  * fullscreen layouts) — see AssistantPanelBody. */
 function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
   return (
-    <div className="w-72 h-full flex flex-col pt-4 pb-5">
-      <div className={`flex items-center justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
+    <div className="w-72 h-full flex flex-col pt-6 pb-6">
+      <div className={`flex items-center justify-between mb-2 shrink-0 ${HISTORY_PADDING_X}`}>
         <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
           Search History
         </span>
@@ -1050,7 +1072,7 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
         </Tooltip>
       </div>
       <div className="flex-1 min-h-0">
-        <ThreadListSidebar paddingX={PANEL_PADDING_X} />
+        <ThreadListSidebar paddingX={HISTORY_PADDING_X} />
       </div>
     </div>
   );

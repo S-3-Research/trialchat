@@ -20,14 +20,20 @@ type RawFacilityLocation = {
   city?: string | null;
   state?: string | null;
   country?: string | null;
+  zipcode?: string | null;
 };
 
 type RawMatchedLocation = {
   facility_info?: {
     facility_location?: RawFacilityLocation;
-    facility_name?: string;
+    facility_name?: string | null;
+    facility_recruitment_status?: string | null;
+    facility_google_map_link?: string | null;
   };
+  distance?: { value?: number | null; unit?: string | null } | null;
 };
+
+type RawDate = { year?: number | null; month?: number | null; day?: number | null } | null;
 
 type RawMatchReport = {
   result: boolean;
@@ -48,23 +54,55 @@ type RawMatchedTrial = {
     min_age?: number;
     max_age?: number;
     links?: string[];
+    sex?: string | null;
+    start_date?: RawDate;
+    end_date?: RawDate;
+    study_type?: string | null;
+    allow_healthy_volunteers?: boolean | null;
+    all_official_links?: string[] | null;
   };
   matched_locations?: RawMatchedLocation[];
   reports?: RawMatchReport[];
   rank?: number;
 };
 
+const MAX_LOCATIONS = 10;
+
+function formatRawDate(d: RawDate | undefined): string | undefined {
+  if (!d?.year) return undefined;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return [String(d.year), d.month ? pad(d.month) : null, d.month && d.day ? pad(d.day) : null]
+    .filter(Boolean)
+    .join("-");
+}
+
+function toMiles(distance: RawMatchedLocation["distance"]): number | undefined {
+  if (distance?.value == null) return undefined;
+  return /^k/i.test(distance.unit ?? "") ? Math.round(distance.value * 0.621371) : distance.value;
+}
+
 function flattenTrial(raw: RawMatchedTrial) {
   const ct = raw.clinical_trial ?? {};
+  // Nearest sites first; capped so a trial with dozens of sites doesn't
+  // bloat the persisted search state (and the agent context built from it).
   const locations = (raw.matched_locations ?? [])
-    .map((loc) => loc.facility_info?.facility_location)
-    .filter((loc): loc is RawFacilityLocation => !!loc)
-    .slice(0, 3)
-    .map((loc) => ({
-      city: loc.city ?? undefined,
-      state: loc.state ?? undefined,
-      country: loc.country ?? undefined,
-    }));
+    .filter((loc) => !!loc.facility_info?.facility_location)
+    .map((loc) => {
+      const f = loc.facility_info!;
+      const l = f.facility_location!;
+      return {
+        city: l.city ?? undefined,
+        state: l.state ?? undefined,
+        country: l.country ?? undefined,
+        zipcode: l.zipcode ?? undefined,
+        facility_name: f.facility_name ?? undefined,
+        recruitment_status: f.facility_recruitment_status ?? undefined,
+        map_link: f.facility_google_map_link ?? undefined,
+        distance_miles: toMiles(loc.distance),
+      };
+    })
+    .sort((a, b) => (a.distance_miles ?? Infinity) - (b.distance_miles ?? Infinity))
+    .slice(0, MAX_LOCATIONS);
 
   return {
     id: ct.id,
@@ -78,6 +116,12 @@ function flattenTrial(raw: RawMatchedTrial) {
     min_age: ct.min_age,
     max_age: ct.max_age,
     links: ct.links,
+    official_links: ct.all_official_links ?? undefined,
+    sex: ct.sex ?? undefined,
+    start_date: formatRawDate(ct.start_date),
+    end_date: formatRawDate(ct.end_date),
+    study_type: ct.study_type ?? undefined,
+    allow_healthy_volunteers: ct.allow_healthy_volunteers ?? undefined,
     locations,
     reports: raw.reports,
     rank: raw.rank,

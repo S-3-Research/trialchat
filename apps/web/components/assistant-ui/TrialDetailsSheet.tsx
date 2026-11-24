@@ -1,0 +1,686 @@
+"use client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowLeft, ArrowUp, MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
+  ChevronRight, Loader2, ArrowRight,
+} from "lucide-react";
+import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
+import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
+import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
+import { ScrollRow } from "@/components/ui/ScrollRow";
+import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
+import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
+import { PANEL_PADDING_X } from "./TrialPanelShell";
+
+const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
+// Header, body and footer share one centered column so the sheet reads well
+// both in the dual layout (~800px) and with the Trial Panel fullscreen.
+const COLUMN = "mx-auto w-full max-w-[64rem]";
+const LOCATIONS_SHOWN = 3;
+
+function formatDate(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const [y, m, d] = value.split("-").map(Number);
+  if (!y) return undefined;
+  if (!m) return String(y);
+  return new Date(y, m - 1, d || 1).toLocaleDateString(undefined, d ? { year: "numeric", month: "short", day: "numeric" } : { year: "numeric", month: "short" });
+}
+
+function siteAddress(l: TrialLocation): string {
+  return [formatPlace(l), l.zipcode].filter(Boolean).join(" ");
+}
+
+/** The ClinicalTrials.gov record link (the API wraps it in a /r?to= redirect). */
+function registryLink(t: Trial): string | undefined {
+  return t.links?.find((l) => /clinicaltrials\.gov/i.test(decodeURIComponent(l))) ?? t.links?.[0];
+}
+
+const DIVIDED = "border-t border-slate-200/70 dark:border-slate-700/60 pt-6";
+
+function Section({ title, aside, className = "", children }: { title: string; aside?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={className}>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const TOGGLE_CLS =
+  "inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-blue-600 dark:text-blue-400 hover:underline";
+
+function MatchList({ items }: { items: MatchItem[] }) {
+  return (
+    <ul className="space-y-2">
+      {items.map((i) => (
+        <li key={i.key} className="flex gap-2">
+          {i.status === "met" ? (
+            <Check className="w-4 h-4 mt-1 shrink-0 text-emerald-500" strokeWidth={2.75} />
+          ) : i.status === "unmet" ? (
+            <XIcon className="w-4 h-4 mt-1 shrink-0 text-red-500" strokeWidth={2.75} />
+          ) : (
+            <Minus className="w-4 h-4 mt-1 shrink-0 text-slate-400" strokeWidth={2.75} />
+          )}
+          <span className={i.status === "unchecked" ? "text-slate-500 dark:text-slate-400" : undefined}>
+            <span className="font-medium">{i.label}</span> — {i.text}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const MINI_INPUT =
+  "w-24 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-400 dark:focus:border-blue-500 disabled:opacity-50";
+const MINI_BTN =
+  "rounded-lg px-3 py-1.5 text-[0.8125rem] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+
+function StatusIcon({ status }: { status: MatchItem["status"] | "pending" }) {
+  if (status === "met") return <Check className="w-4 h-4 shrink-0 text-emerald-500" strokeWidth={2.75} />;
+  if (status === "unmet") return <XIcon className="w-4 h-4 shrink-0 text-red-500" strokeWidth={2.75} />;
+  return <Minus className="w-4 h-4 shrink-0 text-slate-400" strokeWidth={2.75} />;
+}
+
+/** A tiny inline form (one field + submit) for filling in a missing detail. */
+function AddField({ label, inputProps, onSubmit, disabled }: {
+  label: string;
+  inputProps: React.InputHTMLAttributes<HTMLInputElement>;
+  onSubmit: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      className="mt-1.5 flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) onSubmit(value.trim());
+      }}
+    >
+      <input {...inputProps} aria-label={label} value={value} onChange={(e) => setValue(e.target.value)} disabled={disabled} className={MINI_INPUT} />
+      <button type="submit" disabled={disabled || !value.trim()} className={MINI_BTN}>
+        Check
+      </button>
+    </form>
+  );
+}
+
+/**
+ * "Your situation": the user's own age / sex / location (from the current
+ * search) and how each compares with this trial. Anything missing can be
+ * filled in right here — that updates the search (`onUpdate`) and the
+ * trial is re-checked against it. Phase / type / status filters follow
+ * as a compact list.
+ */
+function YourSituation({ t, criteria, onUpdate, checking }: {
+  t: Trial;
+  criteria: TrialSearchCriteria;
+  onUpdate?: (patch: Partial<TrialSearchCriteria>) => void;
+  checking?: boolean;
+}) {
+  const match = summarizeMatch(t);
+  const byKey = new Map(match.items.map((i) => [i.key, i]));
+  const statusOf = (key: string) => byKey.get(key)?.status ?? "unchecked";
+  const textOf = (key: string) => byKey.get(key)?.text;
+  const trialAges = formatAgeRange(t.min_age, t.max_age);
+  const openToAllSexes = !t.sex || t.sex === "all";
+
+  const yourAge =
+    criteria.age != null
+      ? String(criteria.age)
+      : criteria.min_age != null || criteria.max_age != null
+      ? `${criteria.min_age ?? 0}–${criteria.max_age ?? "120+"}`
+      : undefined;
+  const yourSex = criteria.sex && criteria.sex !== "all" ? toTitleCase(criteria.sex) : undefined;
+  const place = criteria.zipcode || [criteria.city, criteria.state].filter(Boolean).join(", ") || undefined;
+  const yourLocation = place ? (criteria.pref_distance ? `Within ${criteria.pref_distance} mi of ${place}` : `Near ${place}`) : undefined;
+  const nearest = t.locations?.[0]?.distance_miles;
+  // Just-entered detail the trial's match report hasn't caught up with yet.
+  const pending = (key: string, hasValue: boolean) => hasValue && statusOf(key) === "unchecked" && checking;
+
+  type Row = { key: string; label: string; value?: string; status: MatchItem["status"]; text?: string; add?: ReactNode };
+  const rows: Row[] = [
+    {
+      key: "age",
+      label: "Age",
+      value: yourAge,
+      // Nothing to check if the trial has no age limits.
+      status: !trialAges ? "met" : yourAge ? statusOf("age") : "unchecked",
+      text: !trialAges ? "This trial has no age limit" : pending("age", !!yourAge) ? "Checking…" : yourAge ? textOf("age") : `This trial is for ages ${trialAges}`,
+      add:
+        trialAges && !yourAge && onUpdate ? (
+          <AddField
+            label="Your age"
+            disabled={checking}
+            inputProps={{ type: "number", inputMode: "numeric", min: 1, max: 120, placeholder: "Your age" }}
+            onSubmit={(v) => {
+              const age = Math.round(Number(v));
+              if (age > 0 && age <= 120) onUpdate({ age, min_age: undefined, max_age: undefined });
+            }}
+          />
+        ) : undefined,
+    },
+    {
+      key: "sex",
+      label: "Sex",
+      value: yourSex,
+      status: openToAllSexes ? "met" : yourSex ? statusOf("sex") : "unchecked",
+      text: openToAllSexes ? "Open to all sexes" : pending("sex", !!yourSex) ? "Checking…" : yourSex ? textOf("sex") : `This trial is limited to ${t.sex}`,
+      add:
+        !openToAllSexes && !yourSex && onUpdate ? (
+          <div className="mt-1.5 flex gap-2">
+            {(["male", "female"] as const).map((sex) => (
+              <button key={sex} type="button" disabled={checking} onClick={() => onUpdate({ sex })} className={MINI_BTN}>
+                {toTitleCase(sex)}
+              </button>
+            ))}
+          </div>
+        ) : undefined,
+    },
+    {
+      key: "location",
+      label: "Location",
+      value: yourLocation,
+      status: yourLocation ? statusOf("location") : "unchecked",
+      text: pending("location", !!yourLocation)
+        ? "Checking…"
+        : yourLocation
+        ? nearest != null
+          ? `Nearest site is ${nearest} mi away`
+          : textOf("location")
+        : "Add your ZIP code to see how far each site is",
+      add:
+        !yourLocation && onUpdate ? (
+          <AddField
+            label="Your ZIP code"
+            disabled={checking}
+            inputProps={{ type: "text", inputMode: "numeric", autoComplete: "postal-code", maxLength: 5, placeholder: "ZIP code" }}
+            onSubmit={(v) => {
+              const zip = v.replace(/\D/g, "").slice(0, 5);
+              if (zip.length === 5) onUpdate({ zipcode: zip });
+            }}
+          />
+        ) : undefined,
+    },
+  ];
+  const filters = match.items.filter((i) => !["age", "sex", "location"].includes(i.key) && i.status !== "unchecked");
+
+  return (
+    <>
+      <ul className="space-y-3.5">
+        {rows.map((r) => (
+          <li key={r.key} className="flex gap-2.5">
+            <span className="mt-1">
+              <StatusIcon status={r.status} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="text-[0.8125rem] text-slate-500 dark:text-slate-400">{r.label}</span>
+                <span className={`font-medium text-right ${r.value ? "text-slate-900 dark:text-slate-100" : "text-slate-400 dark:text-slate-500"}`}>
+                  {r.value ?? "Not set"}
+                </span>
+              </p>
+              {r.text && (
+                <p className={`text-[0.8125rem] leading-snug ${r.status === "unmet" ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"}`}>
+                  {r.text}
+                </p>
+              )}
+              {r.add}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {filters.length > 0 && (
+        <div className="mt-4 pt-3 border-t border-dashed border-slate-200 dark:border-slate-700/60">
+          <p className="mb-2 text-[0.8125rem] text-slate-500 dark:text-slate-400">Your search filters</p>
+          <MatchList items={filters} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Everything below the sheet's header; keyed by trial id so its toggles reset per trial. */
+function DetailsBody({ t, criteria, onUpdateCriteria, checking }: {
+  t: Trial;
+  criteria?: TrialSearchCriteria;
+  onUpdateCriteria?: (patch: Partial<TrialSearchCriteria>) => void;
+  checking?: boolean;
+}) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const match = summarizeMatch(t);
+  const [matchOpen, setMatchOpen] = useState(match.unmet.length > 0);
+  const [allLocations, setAllLocations] = useState(false);
+
+  const nearest = t.locations?.[0];
+  const ages = formatAgeRange(t.min_age, t.max_age);
+  const phase = t.phases?.[0];
+  // The four things people compare first, as large tiles.
+  const tiles = ([
+    ["Nearest site", nearest?.distance_miles != null ? `${nearest.distance_miles} mi` : nearest ? formatPlace(nearest) : undefined, nearest?.distance_miles != null ? formatPlace(nearest) : undefined],
+    ["Ages", ages, ages ? "years" : undefined],
+    ["Phase", phase && /\d/.test(phase) ? toTitleCase(abbreviatePhase(phase)) : undefined, undefined],
+    ["Type", formatInterventions(t.intervention_types) ?? (t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined), t.intervention_types?.length && t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined],
+  ] as const).filter(([, value]) => value);
+  const facts = ([
+    ["Status", t.recruitment_status ? abbreviateStatus(t.recruitment_status) : undefined],
+    ["Sex", t.sex ? (t.sex === "all" ? "All" : toTitleCase(t.sex)) : undefined],
+    ["Healthy volunteers", t.allow_healthy_volunteers == null ? undefined : t.allow_healthy_volunteers ? "Accepted" : "Not accepted"],
+    ["Start", formatDate(t.start_date)],
+    ["Estimated end", formatDate(t.end_date)],
+    ["Trial ID", t.id],
+  ] as const).filter(([, value]) => value);
+  const registry = registryLink(t);
+  const otherLinks = [...(t.links ?? []).filter((l) => l !== registry), ...(t.official_links ?? [])];
+  const locations = allLocations ? t.locations ?? [] : (t.locations ?? []).slice(0, LOCATIONS_SHOWN);
+  const hiddenLocations = (t.locations?.length ?? 0) - LOCATIONS_SHOWN;
+
+  return (
+    <div className="relative flex-1 min-h-0">
+      <div ref={bodyRef} className={`@container absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} py-6`}>
+        <div className={`${COLUMN} text-[0.9375rem] leading-relaxed text-slate-700 dark:text-slate-300`}>
+          {tiles.length > 0 && (
+            <dl className="grid grid-cols-2 @2xl:grid-cols-4 gap-3 mb-6">
+              {tiles.map(([label, value, sub]) => (
+                <div key={label} className="min-w-0 rounded-2xl bg-slate-50 dark:bg-slate-800/60 px-4 py-3">
+                  <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</dt>
+                  <dd className="mt-0.5 text-lg font-semibold leading-tight text-slate-900 dark:text-white truncate" title={value}>{value}</dd>
+                  {sub && <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400 truncate">{sub}</p>}
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {/* Wide: eligibility on the left, a sticky facts column on the right.
+              Narrow: one column — the side column dissolves (`contents`) and
+              `order-*` puts location + match before the long eligibility text. */}
+          <div className="flex flex-col gap-6 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_17rem] @2xl:gap-x-10 @2xl:items-start">
+            <div className="contents @2xl:block @2xl:col-start-2 @2xl:row-start-1 @2xl:sticky @2xl:top-0 @2xl:space-y-6">
+              {t.locations?.length ? (
+                <Section className="order-1" title={t.locations.length === 1 ? "Location" : "Locations"}>
+                  <ul className="space-y-3">
+                    {locations.map((l, i) => (
+                      <li key={i} className="flex gap-2.5">
+                        <MapPin className="w-4 h-4 mt-1 shrink-0 text-slate-400" strokeWidth={2} />
+                        <div className="flex-1 min-w-0">
+                          {l.facility_name &&
+                            (looksLikeUrl(l.facility_name) ? (
+                              <a href={l.facility_name} target="_blank" rel="noreferrer" className="font-medium text-blue-600 dark:text-blue-400 hover:underline break-all">
+                                {l.facility_name.replace(/^https?:\/\/(www\.)?/i, "")}
+                              </a>
+                            ) : (
+                              <p className="font-medium leading-snug text-slate-900 dark:text-slate-100">{toTitleCase(l.facility_name)}</p>
+                            ))}
+                          <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400">
+                            {siteAddress(l)}
+                            {l.recruitment_status && l.recruitment_status !== t.recruitment_status ? ` · ${abbreviateStatus(l.recruitment_status)}` : ""}
+                          </p>
+                          <p className="text-[0.8125rem]">
+                            {l.distance_miles != null && <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{l.distance_miles} mi</span>}
+                            {l.distance_miles != null && l.map_link && <span className="text-slate-400"> · </span>}
+                            {l.map_link && (
+                              <a href={l.map_link} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
+                                Map
+                              </a>
+                            )}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {hiddenLocations > 0 && (
+                    <button type="button" className={`${TOGGLE_CLS} mt-3`} aria-expanded={allLocations} onClick={() => setAllLocations((v) => !v)}>
+                      {allLocations ? "Show fewer" : `Show all ${t.locations.length} locations`}
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${allLocations ? "rotate-180" : ""}`} strokeWidth={2} />
+                    </button>
+                  )}
+                </Section>
+              ) : null}
+
+              {criteria ? (
+                <Section
+                  className={`order-2 ${DIVIDED}`}
+                  title="Your situation"
+                  aside={
+                    checking ? (
+                      <span role="status" className="inline-flex items-center gap-1.5 text-[0.8125rem] text-slate-500 dark:text-slate-400">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
+                        Checking…
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  <YourSituation t={t} criteria={criteria} onUpdate={onUpdateCriteria} checking={checking} />
+                </Section>
+              ) : match.items.length > 0 ? (
+                <Section
+                  className={`order-2 ${DIVIDED}`}
+                  title="Your match"
+                  aside={
+                    match.unmet.length === 0 ? (
+                      <button type="button" className={TOGGLE_CLS} aria-expanded={matchOpen} onClick={() => setMatchOpen((v) => !v)}>
+                        {matchOpen ? "Hide" : "Details"}
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${matchOpen ? "rotate-180" : ""}`} strokeWidth={2} />
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  {match.unmet.length === 0 && (
+                    <p>
+                      {match.met.length > 0 ? (
+                        <span className="inline-flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+                          <Check className="w-4 h-4 shrink-0 text-emerald-500" strokeWidth={2.75} />
+                          Matches {match.met.length === 1 ? "the criterion" : `all ${match.met.length} criteria`} you set
+                        </span>
+                      ) : (
+                        <span>No criteria to check yet.</span>
+                      )}
+                      {match.unchecked.length > 0 && (
+                        <span className="block text-[0.8125rem] text-slate-500 dark:text-slate-400">{match.unchecked.length} not checked</span>
+                      )}
+                    </p>
+                  )}
+                  {matchOpen && (
+                    <div className={match.unmet.length === 0 ? "mt-3" : undefined}>
+                      <MatchList items={match.items} />
+                    </div>
+                  )}
+                </Section>
+              ) : null}
+
+              {facts.length > 0 && (
+                <Section className={`order-4 ${DIVIDED}`} title="More details">
+                  <dl className="space-y-1.5">
+                    {facts.map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-4">
+                        <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                        <dd className="font-medium text-right text-slate-900 dark:text-slate-100">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Section>
+              )}
+
+              {(registry || otherLinks.length > 0) && (
+                <Section className={`order-5 ${DIVIDED}`} title="Links">
+                  <div className="flex flex-col gap-2">
+                    {registry && (
+                      <a href={registry} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline">
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                        View on ClinicalTrials.gov
+                      </a>
+                    )}
+                    {otherLinks.map((href) => (
+                      <a key={href} href={href} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-blue-600 dark:text-blue-400 hover:underline break-all">
+                        <ExternalLink className="w-3.5 h-3.5 mt-1 shrink-0" strokeWidth={2} />
+                        {decodeURIComponent(href.replace(/^.*[?&]to=/, "")).replace(/^https?:\/\/(www\.)?/i, "")}
+                      </a>
+                    ))}
+                  </div>
+                </Section>
+              )}
+            </div>
+
+            {/* Its own query container: inclusion/exclusion sit side by side
+                only when THIS column (not the whole sheet) is wide enough. */}
+            <div className={`@container order-3 min-w-0 ${DIVIDED} @2xl:order-none @2xl:col-start-1 @2xl:row-start-1 @2xl:border-t-0 @2xl:pt-0`}>
+              <Section title="Eligibility">
+                {t.eligibility_summary ? (
+                  <EligibilityText text={t.eligibility_summary} columns />
+                ) : (
+                  <p className="text-slate-500 dark:text-slate-400">No eligibility details were provided for this trial.</p>
+                )}
+              </Section>
+            </div>
+          </div>
+        </div>
+      </div>
+      <BarScrollIndicator target={bodyRef} />
+    </div>
+  );
+}
+
+const QUICK_QUESTIONS = [
+  { label: "Summarize this trial", question: "Give me a plain-language summary", Icon: FileText },
+  { label: "Explain eligibility", question: "Explain the eligibility criteria in plain language", Icon: ClipboardList },
+] as const;
+
+/**
+ * Footer of the sheet: ask Chat about this trial without leaving it — two
+ * one-tap questions plus a free-text box styled like the Chat composer.
+ * Every question names the trial explicitly, so it's scoped to it without
+ * the trial having to be pinned first. Keyed by trial so the draft resets.
+ */
+const ACTION_BTN =
+  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 [@media(hover:none)]:py-2.5 text-[0.8125rem] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+
+function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string) => void; actions?: ReactNode }) {
+  const [draft, setDraft] = useState("");
+  const name = t.title ?? t.id ?? "this trial";
+  const question = draft.trim();
+  return (
+    <div className={`${COLUMN} flex flex-col gap-2.5`}>
+      <ScrollRow className="gap-2">
+        {onAsk && QUICK_QUESTIONS.map(({ label, question: q, Icon }) => (
+          <button
+            key={label}
+            type="button"
+            disabled={disabled}
+            onClick={() => onAsk(`${q} for "${name}".`)}
+            className={ACTION_BTN}
+          >
+            <Icon className="w-3.5 h-3.5" strokeWidth={2} />
+            {label}
+          </button>
+        ))}
+        {actions}
+      </ScrollRow>
+      {onAsk && <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!question || disabled) return;
+          onAsk(`About "${name}"${t.id && t.title ? ` (${t.id})` : ""}: ${question}`);
+          setDraft("");
+        }}
+        className="flex items-center gap-2 h-14 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-5 pr-2.5 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)] focus-within:border-blue-400 dark:focus-within:border-blue-500 transition-colors"
+      >
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          disabled={disabled}
+          aria-label="Ask about this trial"
+          placeholder={disabled ? "Waiting for the current answer…" : "Ask about this trial…"}
+          className="flex-1 min-w-0 bg-transparent outline-none py-2 text-[15px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-not-allowed"
+        />
+        <button
+          type="submit"
+          disabled={disabled || !question}
+          aria-label="Send question"
+          className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-30 disabled:hover:bg-blue-600 transition-colors"
+        >
+          <ArrowUp className="w-4 h-4" strokeWidth={2.25} />
+        </button>
+      </form>}
+    </div>
+  );
+}
+
+const NAV_BTN =
+  "p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed";
+
+/**
+ * Details view for one trial, built only from what the search result
+ * already carries (no extra fetch). Slides over the whole Trial Panel —
+ * like a page within it, with "Back to results" and previous/next
+ * controls — so Chat stays visible beside it.
+ */
+export function TrialDetailsSheet({
+  trial,
+  open,
+  onClose,
+  onAsk,
+  askDisabled,
+  position,
+  onPrev,
+  onNext,
+  criteria,
+  onUpdateCriteria,
+  checking,
+  sourceThreadId,
+  sourceSearchId,
+}: {
+  trial: Trial | undefined;
+  open: boolean;
+  onClose: () => void;
+  /** Sends a question about this trial (already naming it) to Chat. Omit to hide the ask box. */
+  onAsk?: (question: string) => void;
+  /** True while a Chat answer is in flight. */
+  askDisabled?: boolean;
+  /** Where this trial sits in the result list ("2 of 9"). */
+  position?: { index: number; total: number };
+  /** Step to the neighbouring result; undefined at either end. Also bound to ← / →. */
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** The current search's criteria, for "Your situation". */
+  criteria?: TrialSearchCriteria;
+  /** Fill in a missing detail from the sheet; re-runs the search. */
+  onUpdateCriteria?: (patch: Partial<TrialSearchCriteria>) => void;
+  /** True while that re-check is running. */
+  checking?: boolean;
+  sourceThreadId?: string;
+  sourceSearchId?: string;
+}) {
+  const backRef = useRef<HTMLButtonElement>(null);
+  // Keep rendering the last trial while the sheet slides out.
+  const [shown, setShown] = useState(trial);
+  const [shownPosition, setShownPosition] = useState(position);
+  useEffect(() => {
+    if (trial) {
+      setShown(trial);
+      setShownPosition(position);
+    }
+  }, [trial, position]);
+  const t = trial ?? shown;
+  const pos = trial ? position : shownPosition;
+
+  useEffect(() => {
+    if (!open) return;
+    // preventScroll: at this moment the sheet is still at translateX(100%)
+    // (off to the right), so a plain focus() makes the browser scroll the
+    // overflow-hidden panel card sideways to reveal it — the whole Trial
+    // Panel visibly jerked left and slid back as the sheet animated in.
+    backRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      // Don't hijack arrows while typing (e.g. in the Chat composer).
+      // (`target` can be window/document, which have no `closest`.)
+      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (e.key === "ArrowLeft" && onPrev) onPrev();
+      if (e.key === "ArrowRight" && onNext) onNext();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose, onPrev, onNext]);
+
+  const phase = t?.phases?.[0];
+  const isRecruiting = t?.recruitment_status?.toLowerCase() === "recruiting";
+  return (
+    <div
+      role="dialog"
+      aria-label={t?.title ? `Trial details: ${t.title}` : "Trial details"}
+      // `inert` while closed: the parked sheet keeps its content (for the
+      // slide-out) but must not be focusable or announced.
+      inert={!open}
+      className={`absolute inset-0 z-20 flex flex-col bg-white dark:bg-[#181D26] transition-[translate] duration-200 ease-out motion-reduce:transition-none ${
+        open ? "translate-x-0" : "translate-x-full"
+      }`}
+    >
+      {t && (
+        <>
+          <div className={`shrink-0 ${PANEL_PADDING_X} pt-[22px] pb-5 border-b border-slate-200/70 dark:border-slate-700/60`}>
+            <div className={COLUMN}>
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <button
+                  ref={backRef}
+                  type="button"
+                  onClick={onClose}
+                  className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" strokeWidth={2} />
+                  Back to results
+                </button>
+                {pos && pos.total > 1 && (
+                  <div className="-mr-1.5 flex items-center gap-0.5">
+                    <button type="button" className={NAV_BTN} onClick={onPrev} disabled={!onPrev} aria-label="Previous trial" title="Previous trial (←)">
+                      <ChevronLeft className="w-4 h-4" strokeWidth={2} />
+                    </button>
+                    <span className="px-1 text-[0.8125rem] font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                      {pos.index + 1} of {pos.total}
+                    </span>
+                    <button type="button" className={NAV_BTN} onClick={onNext} disabled={!onNext} aria-label="Next trial" title="Next trial (→)">
+                      <ChevronRight className="w-4 h-4" strokeWidth={2} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${isRecruiting ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
+                <span className="text-[0.8125rem] font-semibold text-slate-700 dark:text-slate-300">
+                  {t.recruitment_status ? abbreviateStatus(t.recruitment_status) : "Status unknown"}
+                </span>
+                {phase && (
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
+                    {toTitleCase(abbreviatePhase(phase))}
+                  </span>
+                )}
+                {t.id && <span className="text-xs font-mono text-slate-400 dark:text-slate-500">{t.id}</span>}
+              </div>
+              <h2 className="text-xl font-bold leading-snug text-slate-900 dark:text-white">{t.title ?? "Untitled trial"}</h2>
+              {t.conditions?.length ? (
+                <p className="mt-1.5 text-[0.9375rem] text-slate-500 dark:text-slate-400">{t.conditions.join(", ")}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <DetailsBody key={t.id ?? t.title} t={t} criteria={criteria} onUpdateCriteria={onUpdateCriteria} checking={checking} />
+
+          <div className={`shrink-0 ${PANEL_PADDING_X} pt-3 pb-6 border-t border-slate-200/70 dark:border-slate-700/60`}>
+            <AskBox
+              key={t.id ?? t.title}
+              t={t}
+              disabled={askDisabled}
+              onAsk={onAsk}
+              actions={
+                <>
+                  {t.id && (
+                    <BookmarkButton
+                      trial={t}
+                      sourceThreadId={sourceThreadId}
+                      sourceSearchId={sourceSearchId}
+                      showLabel
+                      iconClassName="w-3.5 h-3.5"
+                      pillClassName={ACTION_BTN}
+                    />
+                  )}
+                  {/* Placeholder for an upcoming "what to do next" flow. */}
+                  <button type="button" className={ACTION_BTN} onClick={() => {}}>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={2} />
+                    Next step
+                  </button>
+                </>
+              }
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

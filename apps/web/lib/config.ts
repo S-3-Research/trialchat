@@ -315,4 +315,4 @@ export const getGreetingForUser = (intakeData: IntakeData | null): string => {
   return GREETINGS.default;
 };
 
-export const PLACEHOLDER_INPUT = "Ask about clinical trials or Alzheimer's disease...";
+export const PLACEHOLDER_INPUT = "Ask anything…";
