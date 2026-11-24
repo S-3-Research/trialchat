@@ -286,8 +286,23 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   // don't nest and double up the fade band at the shared edge.
   const showingStartForm = status === "idle" || editingFilters;
 
+  // The heading states what the panel currently shows (and carries the
+  // result count itself, so no separate count badge).
+  const total = pagination.total;
+  const panelTitle = editingFilters
+    ? "Edit filters"
+    : status === "idle"
+    ? "Find trials"
+    : status === "searching"
+    ? "Searching\u2026"
+    : status === "error"
+    ? "Couldn't load trials"
+    : total > 0
+    ? `${total} matching ${total === 1 ? "trial" : "trials"}`
+    : "No matching trials";
+
   return (
-    <TrialPanelShell title="Trial Panel" count={pagination.total} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm}>
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex

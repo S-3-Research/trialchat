@@ -22,7 +22,7 @@ describe("snapshot panel", () => {
     const fetcher = vi.spyOn(globalThis, "fetch");
     const original = JSON.stringify(scope);
     await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} />); });
-    expect(text()).toContain("Bookmarked Trials");
+    expect(text()).toContain("2 bookmarked trials");
     expect(text()).toContain("These are the trials included when this conversation started.");
     const buttons = root.root.findAllByType("button");
     expect(buttons).toHaveLength(3); // collapse + details for each trial

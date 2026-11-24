@@ -746,7 +746,7 @@ function AssistantPanelBody({
                   className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                     historySqueeze ? "border-r border-slate-200/70 dark:border-slate-700/60" : ""
                   }`}
-                  style={{ width: historySqueeze ? "16rem" : "0" }}
+                  style={{ width: historySqueeze ? "18rem" : "0" }}
                 >
                   <SearchHistoryPanelContent onClose={() => setHistoryOpen(false)} />
                 </div>
@@ -852,14 +852,14 @@ function AssistantPanelBody({
                   className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                     historySqueeze ? "border-r border-slate-200/70 dark:border-slate-700/60" : ""
                   }`}
-                  style={{ width: historySqueeze ? "16rem" : "0" }}
+                  style={{ width: historySqueeze ? "18rem" : "0" }}
                 >
                   <SearchHistoryPanelContent onClose={() => setHistoryOpen(false)} />
                 </div>
                 <div className="relative flex flex-1 min-h-0 flex-col">
                   <div className={`flex items-center justify-between mb-2 shrink-0 pt-4 ${PANEL_PADDING_X}`}>
                     <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Chat
+                      Ask TrialChat
                     </span>
                     <div className="flex items-center gap-1">
                       {isChatFullscreen && (
@@ -914,7 +914,7 @@ function AssistantPanelBody({
             }`}
           >
             <div
-              className="w-64 h-full bg-white dark:bg-[#181D26] border-r border-slate-200/70 dark:border-slate-700/60 shadow-xl flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+              className="w-72 h-full bg-white dark:bg-[#181D26] border-r border-slate-200/70 dark:border-slate-700/60 shadow-xl flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
               style={{ transform: historyOpen ? "translateX(0)" : "translateX(-1rem)" }}
             >
               <SearchHistoryPanelContent onClose={() => setHistoryOpen(false)} />
@@ -947,7 +947,7 @@ function AssistantPanelBody({
                       <button
                         onClick={() => setMobileSheet(null)}
                         aria-label="Close search history"
-                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="p-1.5 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <X className="w-4 h-4" strokeWidth={2} />
 
@@ -955,7 +955,7 @@ function AssistantPanelBody({
                     </Tooltip>
                   </div>
                   <div
-                    className={`flex-1 min-h-0 pb-4 ${PANEL_PADDING_X}`}
+                    className="flex-1 min-h-0 pb-4"
                     onClick={(e) => {
                       // Auto-close the sheet after picking/creating a thread.
                       if ((e.target as HTMLElement).closest("button")) {
@@ -963,7 +963,7 @@ function AssistantPanelBody({
                       }
                     }}
                   >
-                    <ThreadListSidebar />
+                    <ThreadListSidebar paddingX={PANEL_PADDING_X} />
                   </div>
                 </>
               )}
@@ -971,7 +971,7 @@ function AssistantPanelBody({
                 <div className="relative flex flex-1 min-h-0 flex-col">
                   <div className={`flex items-center justify-between mb-2 pt-4 shrink-0 ${PANEL_PADDING_X}`}>
                     <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Chat
+                      Ask TrialChat
                     </span>
                     <Tooltip label="Close chat">
                       <button
@@ -1032,7 +1032,7 @@ function AssistantPanelBody({
  * fullscreen layouts) — see AssistantPanelBody. */
 function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
   return (
-    <div className="w-64 h-full flex flex-col pt-4 pb-5">
+    <div className="w-72 h-full flex flex-col pt-4 pb-5">
       <div className={`flex items-center justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
         <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
           Search History
@@ -1041,14 +1041,16 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
           <button
             onClick={onClose}
             aria-label="Close search history"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            // -mr-1.5 cancels the button's own padding so the icon's right edge
+            // lines up with the "New Search" button below.
+            className="p-1.5 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <PanelRightClose className="w-4 h-4" strokeWidth={2} />
           </button>
         </Tooltip>
       </div>
-      <div className={`flex-1 min-h-0 ${PANEL_PADDING_X}`}>
-        <ThreadListSidebar />
+      <div className="flex-1 min-h-0">
+        <ThreadListSidebar paddingX={PANEL_PADDING_X} />
       </div>
     </div>
   );

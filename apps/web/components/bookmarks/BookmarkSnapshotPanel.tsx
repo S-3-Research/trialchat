@@ -11,7 +11,7 @@ export function BookmarkSnapshotPanel({ scope, headerActions }: { scope: TrialSn
   const trialsById = new Map(scope.trials.map((t) => [t.id, t]));
   const [focusedId, setFocusedId] = useState<string>();
   const date = new Date(scope.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  return <TrialPanelShell title={scope.type === "bookmark_full_snapshot" ? "Bookmarked Trials" : "Selected Trials"} count={scope.trialIds.length} fullscreenDisabled headerActions={headerActions} description={<div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
+  return <TrialPanelShell title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "bookmarked" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`} ariaLabel="Trial Panel" count={0} fullscreenDisabled headerActions={headerActions} description={<div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
     <p>{scope.trialIds.length} {scope.trialIds.length === 1 ? "trial" : "trials"} in this conversation</p>
     <p>Snapshot from {date}</p>
     <p>These are the trials included when this conversation started.</p>

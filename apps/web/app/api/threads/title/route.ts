@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       .slice(0, 2000);
 
     if (!transcript.trim()) {
-      return NextResponse.json({ title: "New Chat" });
+      return NextResponse.json({ title: "New Search" });
     }
 
     const completion = await openai.chat.completions.create({
@@ -48,11 +48,11 @@ export async function POST(req: NextRequest) {
 
     const title =
       completion.choices[0]?.message?.content?.trim().replace(/^["']|["']$/g, "") ||
-      "New Chat";
+      "New Search";
 
     return NextResponse.json({ title });
   } catch (error) {
     console.error("[api/threads/title] error", error);
-    return NextResponse.json({ title: "New Chat" });
+    return NextResponse.json({ title: "New Search" });
   }
 }

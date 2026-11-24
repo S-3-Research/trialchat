@@ -6,8 +6,10 @@ import { Tooltip } from "@/components/ui/Tooltip";
 export const PANEL_PADDING_X = "pl-6 pr-5";
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, children }: {
   title: string;
+  /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
+  ariaLabel?: string;
   count: number;
   onClose?: () => void;
   /** Whether this panel is currently the sole visible panel (desktop
@@ -43,7 +45,7 @@ export function TrialPanelShell({ title, count, onClose, isFullscreen, onToggleF
   selfScrollingBody?: boolean;
   children: ReactNode;
 }) {
-  return <section aria-label={title} className="w-full h-full flex flex-col pt-4 pb-5 min-w-0">
+  return <section aria-label={ariaLabel ?? title} className="w-full h-full flex flex-col pt-4 pb-5 min-w-0">
     <div className={`flex items-center justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2 min-w-0">
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200 shrink-0">{title}
