@@ -83,6 +83,20 @@ function argsToCriteria(args: Record<string, unknown>): TrialSearchCriteria {
   };
 }
 
+/**
+ * Inverse of `argsToCriteria`: Panel criteria → `trial_search` tool args,
+ * for the LLM-free "panel_search" route (see lib/agentRoute.ts). Kept next
+ * to `argsToCriteria` so both directions of the mapping change together.
+ */
+export function criteriaToSearchArgs(criteria: TrialSearchCriteria): Record<string, unknown> {
+  const { recruitingStatus, ...rest } = criteria;
+  const args: Record<string, unknown> = { ...rest };
+  delete args.otherFilters;
+  if (recruitingStatus === "recruiting" || recruitingStatus === "not_recruiting") args.overall_status = recruitingStatus;
+  for (const key of Object.keys(args)) if (args[key] === undefined) delete args[key];
+  return args;
+}
+
 /** Two searches are "the same topic" if their primary conditions overlap. */
 function isRefinementOf(
   prevConditions: string[] | undefined,

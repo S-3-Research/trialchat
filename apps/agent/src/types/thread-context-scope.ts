@@ -30,10 +30,27 @@ export type TrialSnapshot = {
   eligibility_summary?: string;
   conditions?: string[];
   phases?: string[];
-  locations?: { city?: string; state?: string; country?: string }[];
+  /** Site-level data only — never `distance_miles`, which is relative to the search that produced the result. */
+  locations?: {
+    city?: string;
+    state?: string;
+    country?: string;
+    zipcode?: string;
+    facility_name?: string;
+    recruitment_status?: string;
+    map_link?: string;
+  }[];
   min_age?: number;
   max_age?: number;
   links?: string[];
+  official_links?: string[];
+  intervention_types?: string[];
+  sex?: string;
+  /** "YYYY", "YYYY-MM" or "YYYY-MM-DD". */
+  start_date?: string;
+  end_date?: string;
+  study_type?: string;
+  allow_healthy_volunteers?: boolean;
 };
 
 export type ThreadContextScope =

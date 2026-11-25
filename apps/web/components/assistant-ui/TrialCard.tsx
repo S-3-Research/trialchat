@@ -5,6 +5,7 @@ import { X as XIcon, Check, ExternalLink, MessageCircle, FileText, ClipboardList
 import type { Trial } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { useBookmarks } from "@/hooks/useBookmarks";
+import type { AgentRoute } from "@/lib/agentRoute";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
 
 export { toTitleCase };
@@ -160,10 +161,12 @@ export function TrialCard({
   locked: boolean;
   onToggleSelect: () => void;
   onAsked: () => void;
-  onAsk: (question: string) => void;
+  /** `route` is set for preset questions whose graph branch is known up front. */
+  onAsk: (question: string, route?: AgentRoute) => void;
   sourceThreadId?: string;
   sourceSearchId?: string;
-  /** `saved`: the /bookmarks page — a checkbox replaces the "#N" index, no inline details, no "In chat" badge. */
+  /** `saved`: the /bookmarks page — a checkbox replaces the "#N" index, no inline details, no "In chat" badge.
+   * `bookmark-snapshot`: a scoped conversation's fixed trials — no bookmark toggle and no "Ask my own question" pin. */
   mode?: "search-results" | "bookmark-snapshot" | "saved";
   /** Opens the details sheet; without it, "View details" expands inline. */
   onOpenDetails?: () => void;
@@ -177,6 +180,7 @@ export function TrialCard({
   onBookmarkToggle?: (next: boolean) => void;
 }) {
   const isSaved = mode === "saved";
+  const isSnapshot = mode === "bookmark-snapshot";
   const [expanded, setExpanded] = useState(false);
   // The Ask menu is portalled to <body> and positioned from the trigger's
   // rect: rows are their own containing block / stacking context (entrance
@@ -202,7 +206,7 @@ export function TrialCard({
     };
   }, [askMenuOpen]);
   const { isTrialBookmarked } = useBookmarks();
-  const bookmarked = mode !== "bookmark-snapshot" && !!trial.id && isTrialBookmarked(trial.id);
+  const bookmarked = !isSnapshot && !!trial.id && isTrialBookmarked(trial.id);
   const phase = trial.phases?.[0];
   const ages = formatAgeRange(trial.min_age, trial.max_age);
   const trialLabel = trial.title ?? trial.id ?? "this trial";
@@ -224,7 +228,7 @@ export function TrialCard({
     setAskMenu(null);
     if (locked) return;
     onAsked();
-    onAsk(`${question} for "${trialLabel}".`);
+    onAsk(`${question} for "${trialLabel}".`, "trial_qa");
   };
   // While a run is in flight, only the card(s) actually being asked about
   // stay fully interactive/visible; every other card dims under a
@@ -410,114 +414,115 @@ export function TrialCard({
             )}
             {savedLabel && <p className="text-xs text-slate-400 dark:text-slate-500">{savedLabel}</p>}
           </div>
-          {mode !== "bookmark-snapshot" && (
-            <div className="flex items-center gap-1">
-              {trial.id && (
-                <BookmarkButton
-                  trial={trial}
-                  sourceThreadId={sourceThreadId}
-                  sourceSearchId={sourceSearchId}
-                  onToggle={onBookmarkToggle}
-                  showLabel
-                  iconClassName="w-3.5 h-3.5"
-                  pillClassName={`text-[0.8125rem] font-semibold pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
-                    bookmarked
-                      ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                />
-              )}
-              <div>
-                <button
-                  type="button"
-                  disabled={locked}
-                  title={locked ? "Wait for the current response to finish" : undefined}
-                  aria-label="Ask TrialChat about this trial"
-                  aria-haspopup="menu"
-                  aria-expanded={askMenuOpen}
-                  className={`text-[0.8125rem] font-semibold transition-colors pl-2.5 pr-2 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
-                    locked
-                      ? "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
-                      : asked
-                      ? "text-emerald-700 dark:text-emerald-400 bg-emerald-100 hover:bg-emerald-200/70 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
-                      : selected
-                      ? "text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/25"
-                      : "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20"
-                  }`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (locked) return;
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setAskMenu((current) =>
-                      current
-                        ? null
-                        : {
-                            right: window.innerWidth - r.right,
-                            ...(r.top < 220 ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }),
-                          }
-                    );
-                  }}
-                >
-                  <MessageCircle className="w-3.5 h-3.5" strokeWidth={2} />
-                  Ask
-                  <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${askMenuOpen ? "rotate-180" : ""}`} strokeWidth={2} />
-                </button>
-                {askMenu && createPortal(
-                  <>
-                    {/* Click-outside backdrop — stopPropagation on the menu itself
-                        keeps clicks inside from also opening the row underneath. */}
-                    <div
-                      className="fixed inset-0 z-[60]"
+          {/* Bookmark snapshots keep Ask but never mutate live bookmarks. */}
+          <div className="flex items-center gap-1">
+            {trial.id && !isSnapshot && (
+              <BookmarkButton
+                trial={trial}
+                sourceThreadId={sourceThreadId}
+                sourceSearchId={sourceSearchId}
+                onToggle={onBookmarkToggle}
+                showLabel
+                iconClassName="w-3.5 h-3.5"
+                pillClassName={`text-[0.8125rem] font-semibold pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
+                  bookmarked
+                    ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              />
+            )}
+            <div>
+              <button
+                type="button"
+                disabled={locked}
+                title={locked ? "Wait for the current response to finish" : undefined}
+                aria-label="Ask TrialChat about this trial"
+                aria-haspopup="menu"
+                aria-expanded={askMenuOpen}
+                className={`text-[0.8125rem] font-semibold transition-colors pl-2.5 pr-2 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
+                  locked
+                    ? "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
+                    : asked
+                    ? "text-emerald-700 dark:text-emerald-400 bg-emerald-100 hover:bg-emerald-200/70 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
+                    : selected
+                    ? "text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/25"
+                    : "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20"
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (locked) return;
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setAskMenu((current) =>
+                    current
+                      ? null
+                      : {
+                          right: window.innerWidth - r.right,
+                          ...(r.top < 220 ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }),
+                        }
+                  );
+                }}
+              >
+                <MessageCircle className="w-3.5 h-3.5" strokeWidth={2} />
+                Ask
+                <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${askMenuOpen ? "rotate-180" : ""}`} strokeWidth={2} />
+              </button>
+              {askMenu && createPortal(
+                <>
+                  {/* Click-outside backdrop — stopPropagation on the menu itself
+                      keeps clicks inside from also opening the row underneath. */}
+                  <div
+                    className="fixed inset-0 z-[60]"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAskMenu(null);
+                    }}
+                  />
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    role="menu"
+                    style={{ ...askMenu, transformOrigin: askMenu.top !== undefined ? "top right" : "bottom right" }}
+                    className="fixed z-[60] w-56 text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 animate-trial-menu-pop-in"
+                  >
+                    {/* Pins this trial as Chat context (the "Re: …" pill on the
+                        composer) so the user can type their own question.
+                        Omitted on the bookmarks page (no composer) and in
+                        bookmark snapshots (pins only travel with an active
+                        search, which scoped threads don't have). */}
+                    {!isSaved && !isSnapshot && <>
+                    <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setAskMenu(null);
+                        onToggleSelect();
                       }}
-                    />
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      role="menu"
-                      style={{ ...askMenu, transformOrigin: askMenu.top !== undefined ? "top right" : "bottom right" }}
-                      className="fixed z-[60] w-56 text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 animate-trial-menu-pop-in"
+                      role="menuitem"
+                      className={MENU_ITEM_CLS}
                     >
-                      {/* Pins this trial as Chat context (the "Re: …" pill on the
-                          composer) so the user can type their own question.
-                          The bookmarks page has no composer, so it's omitted there. */}
-                      {!isSaved && <>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAskMenu(null);
-                          onToggleSelect();
-                        }}
-                        role="menuitem"
-                        className={MENU_ITEM_CLS}
-                      >
-                        {selected ? (
-                          <MessageSquareX className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                        ) : (
-                          <MessageSquarePlus className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                        )}
-                        {selected ? "Remove from chat" : "Ask my own question"}
-                      </button>
-                      <div className="my-1 border-t border-slate-200/70 dark:border-slate-700/60" />
-                      </>}
-                      <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-slate-400 dark:text-slate-500">Quick questions</p>
-                      <button type="button" onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
-                        <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                        Summarize this trial
-                      </button>
-                      <button type="button" onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")} role="menuitem" className={MENU_ITEM_CLS}>
-                        <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
-                        Explain eligibility
-                      </button>
-                    </div>
-                  </>,
-                  document.body
-                )}
-              </div>
+                      {selected ? (
+                        <MessageSquareX className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                      ) : (
+                        <MessageSquarePlus className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                      )}
+                      {selected ? "Remove from chat" : "Ask my own question"}
+                    </button>
+                    <div className="my-1 border-t border-slate-200/70 dark:border-slate-700/60" />
+                    </>}
+                    <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-slate-400 dark:text-slate-500">Quick questions</p>
+                    <button type="button" onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
+                      <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                      Summarize this trial
+                    </button>
+                    <button type="button" onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")} role="menuitem" className={MENU_ITEM_CLS}>
+                      <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
+                      Explain eligibility
+                    </button>
+                  </div>
+                </>,
+                document.body
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

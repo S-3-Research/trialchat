@@ -2,6 +2,7 @@
 
 import type { ThreadContextScope } from "@/lib/bookmarks";
 import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPanel";
+import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
 import { PanelRight, PanelRightClose, Maximize2, Minimize2, MessageSquareText } from "lucide-react";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +26,7 @@ import { withUserContext } from "@/lib/withUserContext";
 import { IntakeFormModal } from "@/components/IntakeFormModal";
 import { MatchProfileModal } from "@/components/MatchProfileModal";
 import type { MatchProfile } from "@/components/MatchProfileModal";
+import { matchProfileToSearchArgs } from "@/lib/matchProfile";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
 import { CHAT_PADDING_X } from "@/components/assistant-ui/thread";
@@ -122,6 +124,10 @@ const PANEL_TRANSITION_MS = 620;
 const PANEL_TRANSITION_EASE = "cubic-bezier(0.32,0.72,0,1)";
 const PANEL_EXPAND_DELAY_MS = 120;
 
+/** A busy thread frees up when its run ends — LLM-driven runs can take ~20s. */
+const BUSY_THREAD_SAVE_RETRY_MS = 1000;
+const BUSY_THREAD_SAVE_RETRIES = 30;
+
 
 /**
  * LangGraph-backed chat panel with personalized starter prompts and a
@@ -169,14 +175,27 @@ export function AssistantPanel() {
   // TrialSearchChatBridge uses for per-turn model context) so Panel-only
   // edits are never lost if the user switches threads without sending
   // another chat message (spec section 3).
+  // Panel results usually land while their run is still finishing (e.g.
+  // the reply/suggestions after a `trial_search`), when LangGraph rejects
+  // state writes with 409 "Thread is busy" — retry until the run is done
+  // instead of dropping the save.
   const persistenceAdapter = useMemo<TrialSearchPersistenceAdapter | undefined>(() => {
     if (!activeRemoteId || activeThread.contextScope || activeThread.error) return undefined;
     return {
       save: async (payload: PersistedTrialSearch, { signal }) => {
-        await client.threads.updateState(activeRemoteId, {
-          values: { activeTrialSearch: payload },
-          signal,
-        });
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await client.threads.updateState(activeRemoteId, {
+              values: { activeTrialSearch: payload },
+              signal,
+            });
+            return;
+          } catch (error) {
+            const busy = (error as { status?: number }).status === 409;
+            if (!busy || attempt >= BUSY_THREAD_SAVE_RETRIES || signal.aborted) throw error;
+            await new Promise((resolve) => setTimeout(resolve, BUSY_THREAD_SAVE_RETRY_MS));
+          }
+        }
       },
     };
   }, [client, activeRemoteId, activeThread.contextScope, activeThread.error]);
@@ -234,13 +253,13 @@ export function AssistantPanel() {
   const stream = useMemo(
     () =>
       withUserContext(
-        debugAgentStream(unstable_createLangGraphStream({
+        withAgentRoute(debugAgentStream(unstable_createLangGraphStream({
           client,
           assistantId: AGENT_ASSISTANT_ID,
           // Use the native message tuple stream so streamed chunks and the
           // final reply share a stable ID with the attached suggestions UI.
           streamMode: ["messages-tuple", "updates", "custom"],
-        })),
+        }))),
         // Read from the ref (not the `intakeData` state var) so this getter
         // always sees the latest value without needing `stream` itself to
         // be recreated on every intake change — see withUserContext.ts.
@@ -455,18 +474,19 @@ function AssistantPanelBody({
   // URL params below). Deliberately a single enum rather than independent
   // booleans so "both fullscreen at once" is structurally unrepresentable.
   const [layoutMode, setLayoutMode] = useState<"dual" | "trial-full" | "chat-full">("dual");
-  // Bookmark-snapshot threads are always dual — fullscreen only makes
-  // sense for the regular Trial Panel/Chat pair, so scope entry forces
-  // (and locks) the layout back to "dual" instead of leaving a stale
-  // fullscreen state the user can't easily recover from.
-  const lockDual = !!scope;
+  // Entering a bookmark-snapshot thread starts in "dual" so both its fixed
+  // trial set and the chat are visible, instead of inheriting a stale
+  // fullscreen mode from the previous thread; either panel can then be
+  // taken fullscreen as usual.
+  const isScoped = !!scope;
   useEffect(() => {
-    if (lockDual) setLayoutMode("dual");
-  }, [lockDual]);
-  const showTrial = !lockDual && layoutMode === "chat-full" ? false : true;
-  const showChat = !lockDual && layoutMode === "trial-full" ? false : true;
-  const isTrialFullscreen = !lockDual && layoutMode === "trial-full";
-  const isChatFullscreen = !lockDual && layoutMode === "chat-full";
+    if (isScoped) setLayoutMode("dual");
+  }, [isScoped, activeThreadKey]);
+  const showTrial = layoutMode !== "chat-full";
+  const showChat = layoutMode !== "trial-full";
+  const isTrialFullscreen = layoutMode === "trial-full";
+  const isChatFullscreen = layoutMode === "chat-full";
+  const toggleTrialFullscreen = isMobile ? undefined : () => setLayoutMode(isTrialFullscreen ? "dual" : "trial-full");
 
   // Tracks the layoutMode from just before the current one, read DURING
   // render (the ref update in the effect below only lands after this
@@ -653,10 +673,10 @@ function AssistantPanelBody({
           // Same New Search / Search History icon row as the main Trial
           // Panel's header (see TrialPanelHeaderIcons below) — a bookmark
           // snapshot is still just another Trial Panel view, so it
-          // shouldn't lose access to those controls. It shows the same
-          // (disabled) fullscreen button as the regular Trial Panel/Chat
-          // pair for visual consistency — see `fullscreenDisabled` on
-          // TrialPanelShell — instead of a separate collapse button.
+          // shouldn't lose access to those controls (or fullscreen).
+          isFullscreen={!isMobile && isTrialFullscreen}
+          onToggleFullscreen={toggleTrialFullscreen}
+          onAsk={openChatForRun}
           headerActions={
             <TrialPanelHeaderIcons
               isMobile={isMobile}
@@ -773,9 +793,7 @@ function AssistantPanelBody({
                     <TrialPanel
                       onAsk={openChatForRun}
                       isFullscreen={!isMobile && isTrialFullscreen}
-                      onToggleFullscreen={
-                        isMobile || lockDual ? undefined : () => setLayoutMode(isTrialFullscreen ? "dual" : "trial-full")
-                      }
+                      onToggleFullscreen={toggleTrialFullscreen}
                       headerActions={
                         <TrialPanelHeaderIcons
                           isMobile={isMobile}
@@ -822,11 +840,7 @@ function AssistantPanelBody({
           // once Chat IS the main panel (chat-full) — while merely docked
           // in "dual", History is already reachable from the Trial Panel's
           // own header (shared `historyOpen` state), so repeating it here
-          // would be redundant. The fullscreen toggle itself is always
-          // rendered (even for bookmark-snapshot threads) but disabled when
-          // `lockDual`, for the same header-consistency reason as the
-          // Trial Panel's own (disabled) fullscreen button — see
-          // BookmarkSnapshotPanel.
+          // would be redundant.
           const chatHidden = isMobile || !showChat; // mobile: always the sheet below, never this inline card
           const chatWidthPercent = layoutMode !== "dual" ? 100 : CHAT_PANEL_WIDTH_PERCENT;
           const chatWidth = layoutMode === "dual" ? `calc(${chatWidthPercent}% - ${PANEL_GAP_HALF})` : "100%";
@@ -895,12 +909,11 @@ function AssistantPanelBody({
                           <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />
                         </>
                       )}
-                      <Tooltip label={lockDual ? "Fullscreen unavailable for bookmarked trials" : isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}>
+                      <Tooltip label={isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}>
                         <button
-                          onClick={lockDual ? undefined : () => setLayoutMode(isChatFullscreen ? "dual" : "chat-full")}
-                          disabled={lockDual}
+                          onClick={() => setLayoutMode(isChatFullscreen ? "dual" : "chat-full")}
                           aria-label={isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}
-                          className={`p-1.5 rounded-lg ${lockDual ? "text-slate-300 dark:text-slate-600 cursor-not-allowed" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
+                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           {isChatFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={2} /> : <Maximize2 className="w-4 h-4" strokeWidth={2} />}
                         </button>
@@ -1028,11 +1041,13 @@ function AssistantPanelBody({
 
         {!scope && showMatchModal && (
           <MatchProfileModal
-            onConfirm={(_profile: MatchProfile, message: string) => {
+            onConfirm={(profile: MatchProfile, message: string) => {
               setShowMatchModal(false);
               openChatForRun();
               setAutoCloseChatPending(true);
-              aui.thread.append(message);
+              // Structured profile → straight to `trial_search`, no LLM
+              // (agent's "panel_search" route); `message` is the chat record.
+              aui.thread.append(routedMessage(message, "panel_search", { search_args: matchProfileToSearchArgs(profile) }));
             }}
             onClose={() => setShowMatchModal(false)}
           />
@@ -1045,7 +1060,7 @@ function AssistantPanelBody({
               setShowClinicianModal(false);
               openChatForRun();
               setAutoCloseChatPending(true);
-              aui.thread.append(message);
+              aui.thread.append(routedMessage(message, "trial_search"));
             }}
             onClose={() => setShowClinicianModal(false)}
           />

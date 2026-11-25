@@ -5,8 +5,17 @@ export type { TrialBookmark, ThreadContextScope, TrialSnapshot } from "@acadia/s
 /** Trims a live search-result `Trial` down to the fields captured in a bookmark/scope snapshot. */
 export function toTrialSnapshot(trial: Trial): TrialSnapshot | undefined {
   if (!trial.id) return undefined;
-  const { id, title, recruitment_status, summary, eligibility_summary, conditions, phases, locations, min_age, max_age, links } = trial;
-  return { id, title, recruitment_status, summary, eligibility_summary, conditions, phases, locations, min_age, max_age, links };
+  const {
+    id, title, recruitment_status, summary, eligibility_summary, conditions, phases, locations, min_age, max_age, links,
+    official_links, intervention_types, sex, start_date, end_date, study_type, allow_healthy_volunteers,
+  } = trial;
+  return {
+    id, title, recruitment_status, summary, eligibility_summary, conditions, phases, min_age, max_age, links,
+    official_links, intervention_types, sex, start_date, end_date, study_type, allow_healthy_volunteers,
+    locations: locations?.map(({ city, state, country, zipcode, facility_name, recruitment_status, map_link }) => ({
+      city, state, country, zipcode, facility_name, recruitment_status, map_link,
+    })),
+  };
 }
 
 // One key per membership prevents unrelated cross-tab additions from overwriting

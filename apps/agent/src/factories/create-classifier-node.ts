@@ -17,6 +17,22 @@ export type ClassifierConfig<TLabel extends string> = {
   stateKey: string;
 };
 
+/**
+ * Trial context the classifier can't see in `messages` (it lives in graph
+ * state), but which decides whether a vague question like "is this one a
+ * good fit?" is about already-found trials.
+ */
+function classifierContextHint(state: AgentStateType): string {
+  if (state.contextScope) {
+    return "\nThis conversation has a saved trial scope: " + JSON.stringify(state.contextScope) + ". Questions referring to these/saved/selected trials, their eligibility or comparisons are trial_qa.";
+  }
+  const selected = state.activeTrialSearch?.selectedTrials;
+  if (selected?.length) {
+    return "\nThe user has pinned these trial(s) to their message: " + JSON.stringify(selected.map((t) => ({ id: t.id, title: t.title }))) + ". Unless they ask for a new or changed search, questions about them (including general-sounding ones like \"explain the eligibility criteria\") are trial_qa.";
+  }
+  return "";
+}
+
 export function createClassifierNode<TLabel extends string>(
   config: ClassifierConfig<TLabel>
 ) {
@@ -47,7 +63,7 @@ export function createClassifierNode<TLabel extends string>(
   ) {
     const result = await model.invoke(
       [
-        { role: "system", content: config.systemPrompt + (state.contextScope ? "\nThis conversation has a saved trial scope: " + JSON.stringify(state.contextScope) + ". Questions referring to these/saved/selected trials, their eligibility or comparisons are trial_matching." : "") },
+        { role: "system", content: config.systemPrompt + classifierContextHint(state) },
         ...state.messages,
       ],
       runConfig

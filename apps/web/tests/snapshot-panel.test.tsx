@@ -9,7 +9,8 @@ const createThread = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useBookmarks", () => ({ useBookmarks: () => live }));
 vi.mock("@/lib/createScopedThread", () => ({ createScopedThread: createThread }));
 vi.mock("next/link", () => ({ default: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} /> }));
-vi.mock("@assistant-ui/react", () => ({ useAui: () => ({}) }));
+const append = vi.hoisted(() => vi.fn());
+vi.mock("@assistant-ui/react", () => ({ useAui: () => ({ thread: { append } }), useAuiState: () => false }));
 const scope: TrialSnapshot = { type: "bookmark_full_snapshot", trialIds: ["NCT00000001", "NCT00000002"], capturedAt: "2026-09-21T00:00:00Z", trials: [{ id: "NCT00000001", title: "Trial title", eligibility_summary: "Eligibility details" }] };
 let root: ReactTestRenderer;
 beforeEach(() => {
@@ -18,22 +19,35 @@ beforeEach(() => {
 afterEach(async () => { if (root) await act(async () => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const text = () => JSON.stringify(root.toJSON());
 describe("snapshot panel", () => {
-  it("retains all members and permits details/focus without mutation controls, never fetching live", async () => {
+  it("retains all members and opens the shared details sheet without mutation controls, never fetching live", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const fetcher = vi.spyOn(globalThis, "fetch");
     const original = JSON.stringify(scope);
-    await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} />); });
+    const toggle = vi.fn();
+    await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} onToggleFullscreen={toggle} />); });
     expect(text()).toContain("2 bookmarked trials");
     expect(text()).toContain("These are the trials included when this conversation started.");
-    const buttons = root.root.findAllByType("button");
-    expect(buttons).toHaveLength(3); // collapse + details for each trial
-    expect(text()).not.toMatch(/Ask TrialChat|Remove bookmark|Edit filters|Load more|Add new bookmarks/);
-    await act(async () => { buttons[1].props.onClick({ stopPropagation() {} }); });
-    expect(text()).toContain("Eligibility details");
+    expect(text()).not.toMatch(/Remove bookmark|Edit filters|Load more|Add new bookmarks|Bookmark/);
+    const fullscreen = root.root.findAllByType("button").find((b) => b.props["aria-label"] === "Fullscreen")!;
+    expect(fullscreen.props.disabled).toBeFalsy();
+    await act(async () => { fullscreen.props.onClick(); });
+    expect(toggle).toHaveBeenCalled();
     const cards = root.root.findAll((node) => node.type === "div" && node.props.tabIndex === 0);
-    await act(async () => { cards[0].props.onClick(); });
     expect(cards).toHaveLength(2);
+    await act(async () => { cards[0].props.onClick(); });
+    const sheet = root.root.find((node) => node.props.role === "dialog");
+    expect(sheet.props.inert).toBe(false);
+    expect(text()).toContain("Back to trials");
+    expect(text()).toContain("Eligibility details");
     expect(JSON.stringify(scope)).toBe(original);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("sends Ask presets to the scoped chat", async () => {
+    const onAsk = vi.fn();
+    await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onAsk={onAsk} />); });
+    const askButtons = root.root.findAllByType("button").filter((b) => b.props["aria-label"] === "Ask TrialChat about this trial");
+    expect(askButtons).toHaveLength(2);
+    expect(text()).not.toContain("Ask my own question");
   });
   it("keeps unavailable trials in the fixed collection when no snapshot was saved for them", async () => {
     await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} />); });

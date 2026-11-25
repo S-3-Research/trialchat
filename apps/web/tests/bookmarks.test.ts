@@ -40,7 +40,17 @@ describe("global bookmarks and independent snapshots", () => {
     expect(() => createTrialScope("bookmark_full_snapshot", [])).toThrow();
   });
   it("trims a live search-result trial down to the snapshot shape", () => {
-    expect(toTrialSnapshot({ id: "A", title: "A", recruitment_status: "recruiting", reports: [{ result: true, filter_type: "age", result_text: "ok" }], rank: 1 })).toEqual({ id: "A", title: "A", recruitment_status: "recruiting", summary: undefined, eligibility_summary: undefined, conditions: undefined, phases: undefined, locations: undefined, min_age: undefined, max_age: undefined, links: undefined });
+    const snapshot = toTrialSnapshot({
+      id: "A", title: "A", recruitment_status: "recruiting", rank: 1, reports: [{ result: true, filter_type: "age", result_text: "ok" }],
+      sex: "all", study_type: "INTERVENTIONAL", intervention_types: ["DRUG"], start_date: "2024-01", allow_healthy_volunteers: false,
+      locations: [{ city: "Boston", facility_name: "MGH", recruitment_status: "RECRUITING", distance_miles: 3 }],
+    });
+    expect(JSON.parse(JSON.stringify(snapshot))).toEqual({
+      id: "A", title: "A", recruitment_status: "recruiting",
+      sex: "all", study_type: "INTERVENTIONAL", intervention_types: ["DRUG"], start_date: "2024-01", allow_healthy_volunteers: false,
+      // Search-relative distance and match diagnostics are never captured.
+      locations: [{ city: "Boston", facility_name: "MGH", recruitment_status: "RECRUITING" }],
+    });
     expect(toTrialSnapshot({})).toBeUndefined();
   });
 });

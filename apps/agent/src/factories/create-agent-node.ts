@@ -72,7 +72,7 @@ const MAX_TOOL_ITERATIONS = 4;
 export function createAgentNode(config: AgentNodeConfig) {
   const agentTools = config.tools ?? [];
 
-  // These three answer-facing branches (knowledge/api_agent/other_questions)
+  // The answer-facing branches (knowledge/api_agent/trial_qa_agent/other_questions)
   // run on a reasoning-capable model via OpenAI's Responses API so we can
   // surface a real `reasoning.summary` on the AIMessage (used to drive a
   // ChatKit-style "Thought for Ns" UI via assistant-ui's GroupedParts).
@@ -165,7 +165,8 @@ conversation (not just the first):
     }
 
     if (frozen) {
-      messages.push({ role: "system", content: FROZEN_SCOPE_INSTRUCTIONS + "\n" + JSON.stringify(state.contextScope) });
+      // map_link URLs are long and useless for answering — keep the prompt lean.
+      messages.push({ role: "system", content: FROZEN_SCOPE_INSTRUCTIONS + "\n" + JSON.stringify(state.contextScope, (key, value) => (key === "map_link" ? undefined : value)) });
     }
     messages.push(...state.messages);
 

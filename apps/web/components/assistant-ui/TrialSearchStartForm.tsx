@@ -7,6 +7,8 @@ import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchCriteria, TrialSearchSort } from "@/lib/types/trialSearch";
 import { US_STATES, toStateCode } from "@/lib/usLocations";
 import { readMatchProfile } from "@/lib/matchProfile";
+import { routedMessage } from "@/lib/agentRoute";
+import { criteriaToSearchArgs } from "./TrialSearchChatBridge";
 
 /**
  * Inline "start a search" form shown in the Trial Panel's empty state —
@@ -18,11 +20,13 @@ import { readMatchProfile } from "@/lib/matchProfile";
  * pulled out of the modal and laid out directly in the panel per the
  * "trial panel is now the primary, structured way to search" direction —
  * but unlike the Panel's other structured actions (which call the
- * trial-search API directly, bypassing the LLM), submitting this form
- * deliberately goes through Chat: it composes one natural-language
- * message summarizing every filled-in filter and appends it, which both
- * creates/advances the thread and lets the agent run `trial_search` and
- * populate this same Panel the normal way (via TrialSearchChatBridge).
+ * trial-search API directly), submitting this form deliberately goes
+ * through Chat: it appends one natural-language message summarizing every
+ * filled-in filter (the chat record, which also creates/advances the
+ * thread) together with the structured criteria as a "panel_search" route
+ * hint. The agent runs `trial_search` with those criteria directly — no
+ * LLM call — and the result populates this same Panel the normal way (via
+ * TrialSearchChatBridge).
  */
 
 const INTERVENTION_TYPE_OPTIONS = [
@@ -180,7 +184,10 @@ export function TrialSearchStartForm({
             // via the controller instead of routing through Chat/the LLM.
             updateTrialSearch(criteria, "panel", sort);
         } else {
-            aui.thread.append(buildTrialSearchMessage(criteria, sort));
+            // Structured criteria → straight to `trial_search` with no LLM
+            // (agent's "panel_search" route); the readable message is the
+            // chat record. Ingested into the Panel via TrialSearchChatBridge.
+            aui.thread.append(routedMessage(buildTrialSearchMessage(criteria, sort), "panel_search", { search_args: criteriaToSearchArgs(criteria) }));
         }
         onSubmitted?.();
     };

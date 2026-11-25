@@ -10,7 +10,7 @@ export const PANEL_PADDING_X = "px-6 xl:px-8";
 export const PANEL_BLEED_X = "-mx-6 xl:-mx-8";
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, fullscreenDisabled, headerActions, statusBadge, description, selfScrollingBody, scrollResetKey, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, statusBadge, description, selfScrollingBody, scrollResetKey, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
@@ -24,12 +24,6 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
    * over the whole surface. Rendered as its own Maximize2/Minimize2
    * button. */
   onToggleFullscreen?: () => void;
-  /** Renders the same fullscreen button, but disabled (dimmed, no-op) —
-   * used by the bookmark snapshot panel, which is always locked to the
-   * dual layout, so it keeps the exact same header controls as the
-   * regular Trial Panel/Chat pair instead of silently dropping the
-   * button (consistency over hiding). */
-  fullscreenDisabled?: boolean;
   /** Extra controls rendered to the right of the title (e.g. the Trial
    * Panel's New Search / Search History icon row). Rendered alongside
    * `onClose`/`onToggleFullscreen` if supplied. */
@@ -56,7 +50,7 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [scrollResetKey]);
-  const hasWindowControls = !!(onToggleFullscreen || fullscreenDisabled || onClose);
+  const hasWindowControls = !!(onToggleFullscreen || onClose);
   // `@container` lets header actions (see AssistantPanel.tsx's
   // TrialPanelHeaderIcons) show text labels only when the panel is wide enough.
   return <section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-6 pb-6 min-w-0">
@@ -70,13 +64,12 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
       <div className="flex items-center gap-1 shrink-0">
         {headerActions}
         {headerActions && hasWindowControls && <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />}
-        {(onToggleFullscreen || fullscreenDisabled) && (
-          <Tooltip label={fullscreenDisabled ? "Fullscreen unavailable for bookmarked trials" : isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
+        {onToggleFullscreen && (
+          <Tooltip label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
             <button
-              onClick={fullscreenDisabled ? undefined : onToggleFullscreen}
-              disabled={fullscreenDisabled}
+              onClick={onToggleFullscreen}
               aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-              className={`p-1.5 rounded-lg ${fullscreenDisabled ? "text-slate-300 dark:text-slate-600 cursor-not-allowed" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={2} /> : <Maximize2 className="w-4 h-4" strokeWidth={2} />}
             </button>

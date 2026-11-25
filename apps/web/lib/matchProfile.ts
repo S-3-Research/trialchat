@@ -21,3 +21,21 @@ export function readMatchProfile(): MatchProfile | undefined {
     return undefined;
   }
 }
+
+/** Same default condition as the Trial Panel's start form. */
+export const MATCH_DEFAULT_CONDITIONS = ["Alzheimer's disease"];
+
+/**
+ * Profile → `trial_search` args for the agent's LLM-free "panel_search"
+ * route (see lib/agentRoute.ts). Only male/female map to a `sex` filter;
+ * other gender answers leave it unset (all).
+ */
+export function matchProfileToSearchArgs(profile: MatchProfile): Record<string, unknown> {
+  const age = Math.round(Number(profile.age));
+  return {
+    conditions: MATCH_DEFAULT_CONDITIONS,
+    ...(Number.isFinite(age) ? { age } : {}),
+    ...(profile.gender === "male" || profile.gender === "female" ? { sex: profile.gender } : {}),
+    zipcode: profile.zipcode,
+  };
+}

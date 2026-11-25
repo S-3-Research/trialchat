@@ -11,6 +11,7 @@ import { ScrollRow } from "@/components/ui/ScrollRow";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
 import { PANEL_PADDING_X } from "./TrialPanelShell";
+import type { AgentRoute } from "@/lib/agentRoute";
 
 const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
 // Header, body and footer share one centered column so the sheet reads well
@@ -457,7 +458,7 @@ const QUICK_QUESTIONS = [
 const ACTION_BTN =
   "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 [@media(hover:none)]:py-2.5 text-[0.8125rem] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
-function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string) => void; actions?: ReactNode }) {
+function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string, route?: AgentRoute) => void; actions?: ReactNode }) {
   const [draft, setDraft] = useState("");
   const name = t.title ?? t.id ?? "this trial";
   const question = draft.trim();
@@ -469,7 +470,7 @@ function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean;
             key={label}
             type="button"
             disabled={disabled}
-            onClick={() => onAsk(`${q} for "${name}".`)}
+            onClick={() => onAsk(`${q} for "${name}".`, "trial_qa")}
             className={ACTION_BTN}
           >
             <Icon className="w-3.5 h-3.5" strokeWidth={2} />
@@ -532,12 +533,15 @@ export function TrialDetailsSheet({
   checking,
   sourceThreadId,
   sourceSearchId,
+  backLabel = "Back to results",
+  showBookmark = true,
 }: {
   trial: Trial | undefined;
   open: boolean;
   onClose: () => void;
-  /** Sends a question about this trial (already naming it) to Chat. Omit to hide the ask box. */
-  onAsk?: (question: string) => void;
+  /** Sends a question about this trial (already naming it) to Chat. Omit to hide the ask box.
+   * `route` is set for the preset quick questions; free text is left to the classifier. */
+  onAsk?: (question: string, route?: AgentRoute) => void;
   /** True while a Chat answer is in flight. */
   askDisabled?: boolean;
   /** Where this trial sits in the result list ("2 of 9"). */
@@ -553,6 +557,9 @@ export function TrialDetailsSheet({
   checking?: boolean;
   sourceThreadId?: string;
   sourceSearchId?: string;
+  backLabel?: string;
+  /** False for bookmark snapshots, which must never mutate live bookmarks. */
+  showBookmark?: boolean;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   // Keep rendering the last trial while the sheet slides out.
@@ -615,7 +622,7 @@ export function TrialDetailsSheet({
                   className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" strokeWidth={2} />
-                  Back to results
+                  {backLabel}
                 </button>
                 {pos && pos.total > 1 && (
                   <div className="-mr-1.5 flex items-center gap-0.5">
@@ -660,7 +667,7 @@ export function TrialDetailsSheet({
               onAsk={onAsk}
               actions={
                 <>
-                  {t.id && (
+                  {t.id && showBookmark && (
                     <BookmarkButton
                       trial={t}
                       sourceThreadId={sourceThreadId}

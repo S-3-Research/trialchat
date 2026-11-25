@@ -15,6 +15,7 @@ import { usePendingChatTrialSearch } from "./TrialSearchChatBridge";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { TrialSearchStartForm } from "./TrialSearchStartForm";
 import { TrialDetailsSheet } from "./TrialDetailsSheet";
+import { routedMessage } from "@/lib/agentRoute";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { TransientBadge } from "@/components/ui/TransientBadge";
 
@@ -225,6 +226,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   const remoteId = useAuiState((s) => s.optional.threadListItem?.remoteId);
   const {
     search,
+    threadKey,
     isHydrating,
     loadNextTrialSearchPage,
     toggleTrialSelection,
@@ -325,7 +327,12 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   }, [search.results, search.status, openDetails]);
   const closeDetails = useCallback(() => {
     if (pushedDetailRef.current) {
-      window.history.back(); // popstate clears detailId
+      // Clear synchronously: `history.back()` is async, and a second close
+      // before its popstate (e.g. two effects reacting to one new search)
+      // must not go back a second time and leave the page.
+      pushedDetailRef.current = false;
+      setDetailId(null);
+      window.history.back();
       return;
     }
     const url = new URL(window.location.href);
@@ -359,6 +366,39 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
       setTimeout(() => showPanelToast("That trial isn't a match for your details", "info"), 0);
     }
   }, [search.status, search.results, closeDetails, showPanelToast]);
+
+  // A new result set (new or refined search, from Chat or the Panel)
+  // replaces the list under the details sheet: go back to the cards as
+  // soon as that search starts, so its skeleton and the new list are
+  // visible — even if the open trial is still among the new results.
+  // Paging ("loading-more", e.g. the sheet's own Next) and the sheet's
+  // recheck flow above keep it open.
+  const wasBusyRef = useRef(searchBusy);
+  useEffect(() => {
+    const started = searchBusy && !wasBusyRef.current;
+    wasBusyRef.current = searchBusy;
+    if (started && detailId && !recheckRef.current) closeDetails();
+  }, [searchBusy, detailId, closeDetails]);
+
+  // Fallback for a result set that lands without a visible "searching"
+  // phase (e.g. a Chat tool result arriving in one update). Thread
+  // switches/hydration only set a new baseline, so a shared ?trial= link
+  // still opens its sheet.
+  const resultSetKey = `${search.id}:${search.lastAppliedToolCallId ?? ""}`;
+  const resultSetRef = useRef({ threadKey, key: resultSetKey });
+  useEffect(() => {
+    const prev = resultSetRef.current;
+    resultSetRef.current = { threadKey, key: resultSetKey };
+    if (isHydrating || prev.threadKey !== threadKey || prev.key === resultSetKey) return;
+    if (detailId && !recheckRef.current) closeDetails();
+  }, [resultSetKey, threadKey, isHydrating, detailId, closeDetails]);
+
+  // The open trial is no longer in the settled results: also drop its
+  // stale ?trial= from the URL (the sheet itself already hides).
+  useEffect(() => {
+    if (isHydrating || rechecking || search.status !== "success" || !detailId) return;
+    if (!search.results.some((t) => t.id === detailId)) closeDetails();
+  }, [isHydrating, rechecking, search.status, search.results, detailId, closeDetails]);
   useEffect(() => {
     const event = search.lastChangeEvent;
     if (!event || event.id === lastShownChangeIdRef.current) return;
@@ -484,7 +524,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
               locked={isRunning}
               onToggleSelect={() => trial.id && selectForChat(trial.id)}
               onAsked={() => trial.id && markTrialAsked(trial.id)}
-              onAsk={(question) => {
+              onAsk={(question, route) => {
                 // Lets the parent (AssistantPanel.tsx) expand the
                 // collapsed chat column so the user actually sees the
                 // streamed answer, instead of it arriving behind a
@@ -492,7 +532,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
                 // `onAsk` override was supplied (e.g. bookmark snapshot
                 // callers that don't need this).
                 onAsk?.(question);
-                aui.thread.append(question);
+                aui.thread.append(routedMessage(question, route));
               }}
               sourceThreadId={remoteId}
               sourceSearchId={search.id}
@@ -563,10 +603,10 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
             }
           : undefined
       }
-      onAsk={(question) => {
+      onAsk={(question, route) => {
         if (detailTrial?.id) markTrialAsked(detailTrial.id);
         onAsk?.(question);
-        aui.thread.append(question);
+        aui.thread.append(routedMessage(question, route));
       }}
       sourceThreadId={remoteId}
       sourceSearchId={search.id}

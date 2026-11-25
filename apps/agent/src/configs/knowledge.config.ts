@@ -29,11 +29,10 @@ data, even if the question itself doesn't name them.`,
   tools: toolPresets.knowledge,
   activityLabel: "Looking into your question",
   maxCallsPerTool: 1,
-  // "Ask TrialChat" on a trial card (e.g. "Explain the eligibility
-  // criteria") is classified as "knowledge" by intention.config.ts, not
-  // "trial_matching" — without this flag the model never saw which
-  // trial(s) the user actually selected/is asking about (see the doc
-  // comment on `activeTrialSearch` in state.ts).
+  // Pinned-trial questions ("Ask TrialChat" on a card) are normally routed
+  // to trial_qa (the classifier is told about `selectedTrials`), but keep
+  // this so a misclassified one still sees which trial(s) are selected
+  // (see the doc comment on `activeTrialSearch` in state.ts).
   includeActiveTrialSearchContext: true,
   includeUserContext: true,
 };

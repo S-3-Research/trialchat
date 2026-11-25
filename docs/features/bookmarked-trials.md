@@ -45,17 +45,22 @@ with HTTP 409; the graph reducer preserves an existing snapshot even if a write
 bypasses the proxy. It deliberately does not throw on overrides because failed
 LangGraph run writes can remain pending and otherwise break history reads.
 
-The right-hand Snapshot Panel reuses `TrialPanelShell` and `TrialCard`, displaying
-the included trials, count, capture date, and the trial details saved at that
-time (never re-fetched). It has no bookmark
-toggle, search/refine controls, or new-result pagination. Clicking a card only
-highlights it locally. Scope loading failures block the composer/search controls
-until retry, rather than treating an unknown thread as a normal search thread.
+The Snapshot Panel reuses `TrialPanelShell`, `TrialCard` and `TrialDetailsSheet`,
+so it looks and behaves like the regular Trial Panel: the same cards, clicking a
+card opens the same details sheet (with previous/next), and the card's Ask
+presets and the sheet's ask box send questions to this conversation. Both the
+Snapshot Panel and Chat can go fullscreen; entering a scoped thread starts in
+the side-by-side layout. Everything shown comes from the trial details saved at
+capture time (never re-fetched). It has no bookmark toggle (in cards or the
+sheet), "Ask my own question" pin, search/refine controls, "Your situation",
+or pagination. Scope loading failures block the composer/search controls until
+retry, rather than treating an unknown thread as a normal search thread.
 
 The ordinary search bridge and search persistence adapter are disabled for scoped
-threads. Scoped conversations always route to the trial specialist, which only
-binds `trial_details` and validates every requested ID against the saved scope.
-Discovery and web-search tools are unavailable, including to hallucinated calls.
+threads. Scoped conversations always route to the tool-less trial Q&A
+specialist (`trial_qa_agent`), which answers only from the saved snapshot
+injected into its context. Discovery and web-search tools are unavailable,
+including to hallucinated calls.
 Follow-up suggestions are instructed to stay within the set. Requests for more
 trials link to `/chat?new=1`, a fresh normal search conversation.
 
@@ -73,9 +78,14 @@ cards with an error; the collection refreshes automatically on window focus. Fil
 The resolver supports NCT IDs; non-NCT IDs remain saved but need a data-source
 adapter to resolve their details.
 
-The agent gets only the saved scope IDs each turn. `trial_details` fetches
-relevant current records on demand (up to ten per call); full trial payloads
-are never stored in bookmarks or injected from the live collection.
+Each bookmark stores a `TrialSnapshot` (`toTrialSnapshot`): title, status,
+summary, eligibility summary, conditions, phases, ages, sex, study type,
+interventions, dates, healthy-volunteer flag, links, and site-level locations
+(facility, city/state/country, zip, site status, map link). Search-relative data
+(`distance_miles`, match `reports`, rank) is never captured. Older bookmarks
+saved before these fields existed simply show fewer details. The agent receives
+the scope's snapshot each turn (minus map links); it is never refreshed from the
+live collection or registry.
 
 ## Verification
 

@@ -63,11 +63,8 @@ export function MatchProfileModal({ onConfirm, onClose }: MatchProfileModalProps
     }
 
     const genderLabel = GENDER_OPTIONS.find((g) => g.value === gender)?.label ?? gender;
-    // Names a concrete condition (this app's domain — ADRD) and uses an
-    // explicit imperative ("search now") rather than a vague "help me find"
-    // — both nudge the intention classifier toward "trial_matching" and
-    // give the agent enough to call `trial_search` immediately instead of
-    // asking a follow-up question first.
+    // The chat record of this search. The search itself runs from the
+    // structured profile (see `matchProfileToSearchArgs`), not this text.
     const message = `I am a ${age}-year-old ${genderLabel.toLowerCase()} living in ZIP code ${zipcode.trim()}, looking for clinical trials for Alzheimer's disease or related dementias (ADRD). Please search for matching trials now.`;
 
     onConfirm(profile, message);

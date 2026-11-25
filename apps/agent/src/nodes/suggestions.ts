@@ -47,13 +47,6 @@ const model = new ChatOpenAI(
   .withConfig({ tags: ["nostream"] });
 
 /**
- * Generates follow-up suggestions from `messages`. Shared by the
- * `suggestions_agent` graph node and by agent nodes that run it inline in
- * parallel with their own final model call (see `inlineSuggestions` in
- * factories/create-agent-node.ts). Never throws — suggestions are
- * best-effort and must not fail the user's answer.
- */
-/**
  * The filters in effect right now, as one readable string. A trial_search
  * run in the current turn (after the latest user message) wins, since it
  * is what the Trial Panel now shows; otherwise fall back to the Panel's
@@ -78,25 +71,61 @@ function currentFilters(
   });
 }
 
+/** Titles of the trials a trial_qa answer was about (pinned ones, else the frozen scope). */
+function trialsInFocus(state: Pick<AgentStateType, "contextScope" | "activeTrialSearch">): string[] {
+  if (isFrozenScope(state.contextScope)) {
+    return state.contextScope.trials.map((t) => t.title ?? t.id);
+  }
+  return (state.activeTrialSearch?.selectedTrials ?? []).map((t) => t.title ?? t.id ?? "").filter(Boolean);
+}
+
+/** Branch-specific system prompt — see `profiles` in suggestions.config.ts. */
+export function buildSystemPrompt(
+  messages: AgentStateType["messages"],
+  state: Pick<AgentStateType, "intent" | "contextScope" | "activeTrialSearch" | "userContext">
+): string {
+  const frozen = isFrozenScope(state.contextScope);
+  const intent = frozen ? "trial_qa" : state.intent === "panel_search" ? "trial_search" : state.intent ?? "other";
+  const parts = [suggestionsConfig.baseRules, suggestionsConfig.profiles[intent]];
+
+  if (intent === "trial_search") {
+    const filters = currentFilters(messages, state.activeTrialSearch);
+    if (filters !== undefined) {
+      parts.push(`Filters currently applied to the Trial Panel: ${filters || "(none)"}.
+Never suggest applying a filter that is already in this list (e.g. do not suggest "Only show recruiting trials" if "recruiting" is listed). You may suggest changing, widening, or removing one of them, or adding a filter that is not listed.`);
+    }
+  }
+  if (intent === "trial_qa") {
+    const titles = trialsInFocus(state);
+    if (titles.length) parts.push(`Trials in focus: ${JSON.stringify(titles)}.`);
+  }
+  if (isFrozenScope(state.contextScope)) {
+    parts.push(FROZEN_SCOPE_INSTRUCTIONS, suggestionsConfig.frozenScopeOverride, "Suggest only questions within these trial IDs: " + JSON.stringify(state.contextScope.trialIds));
+  }
+
+  const { role, intent: goal } = (state.userContext ?? {}) as { role?: string; intent?: string };
+  const tone = role ? suggestionsConfig.roleTone[role] : undefined;
+  if (tone) parts.push(tone);
+  if (intent === "knowledge" && goal) parts.push(`The user's stated goal: ${goal}.`);
+
+  return parts.join("\n\n");
+}
+
+/**
+ * Generates follow-up suggestions from `messages`. Shared by the
+ * `suggestions_agent` graph node and by agent nodes that run it inline in
+ * parallel with their own final model call (see `inlineSuggestions` in
+ * factories/create-agent-node.ts). Never throws — suggestions are
+ * best-effort and must not fail the user's answer.
+ */
 export async function generateSuggestions(
   messages: AgentStateType["messages"],
-  state: Pick<AgentStateType, "contextScope" | "activeTrialSearch">,
+  state: Pick<AgentStateType, "intent" | "contextScope" | "activeTrialSearch" | "userContext">,
   config: LangGraphRunnableConfig
 ): Promise<string[]> {
   try {
-    const frozen = isFrozenScope(state.contextScope);
-    const filters = frozen ? undefined : currentFilters(messages, state.activeTrialSearch);
     const result = await model.invoke(
-      [
-        { role: "system", content: suggestionsConfig.systemPrompt + (isFrozenScope(state.contextScope) ? "\n" + FROZEN_SCOPE_INSTRUCTIONS + "\nSuggest only questions within these trial IDs: " + JSON.stringify(state.contextScope.trialIds) : "") },
-        ...messages,
-        ...(filters !== undefined
-          ? [{
-              role: "system" as const,
-              content: `Filters currently applied to the Trial Panel: ${filters || "(none)"}.\nNever suggest applying a filter that is already in this list (e.g. do not suggest "Only show recruiting trials" if "recruiting" is listed). You may suggest changing, widening, or removing one of them, or adding a filter that is not listed.`,
-            }]
-          : []),
-      ],
+      [{ role: "system", content: buildSystemPrompt(messages, state) }, ...messages],
       config
     );
     return result.suggestions;
@@ -125,7 +154,7 @@ export async function suggestionsAgent(
   config: LangGraphRunnableConfig
 ) {
   const suggestions = await generateSuggestions(state.messages, state, config);
-  // The branch node (knowledge / other_questions) always ends with the
+  // The branch node (knowledge / other_questions / panel_search_run) always ends with the
   // assistant's final reply as the last message by the time this node runs
   // (see graph.ts) — bind the UI message to it.
   pushSuggestions(config, suggestions, state.messages.at(-1)?.id);

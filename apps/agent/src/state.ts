@@ -8,7 +8,9 @@ import {
 } from "@langchain/langgraph-sdk/react-ui/server";
 import type { ActiveTrialSearchContext } from "./types/active-trial-search.js";
 
-export type Intent = "knowledge" | "trial_matching" | "other";
+// "panel_search" is never produced by the classifier — only by the Trial
+// Panel's new-search form route hint (see nodes/intention.ts).
+export type Intent = "knowledge" | "trial_search" | "trial_qa" | "other" | "panel_search";
 
 /**
  * Shared graph state for the Trial Chat agent.
@@ -36,7 +38,7 @@ export const AgentState = Annotation.Root({
     default: () => ({}),
   }),
   // Written by `intention` node; read by graph.ts's conditional edge to
-  // route to `knowledge` | `api_agent` | `other_questions`.
+  // route to `knowledge` | `api_agent` | `trial_qa_agent` | `other_questions`.
   intent: Annotation<Intent | undefined>({
     reducer: (_left, right) => right,
     default: () => undefined,

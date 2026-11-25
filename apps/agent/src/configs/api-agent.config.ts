@@ -2,8 +2,10 @@ import { SYSTEM_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
 
 /**
- * Trial-matching specialist — bound to `trial_search` (our own API) plus
- * `web_search` for anything the trial API can't answer directly.
+ * Trial-search specialist (intent "trial_search") — new or changed
+ * searches only. Questions about already-found trials go to
+ * `trial_qa_agent` (configs/trial-qa.config.ts), which keeps more
+ * reasoning; this path stays on low/minimal effort for speed.
  */
 export const apiAgentConfig = {
   model: process.env.AGENT_MODEL ?? "gpt-5.6-terra",

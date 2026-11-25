@@ -34,7 +34,7 @@ const PHASES = [
   "phase4",
 ] as const;
 
-const trialSearchSchema = z.object({
+export const trialSearchSchema = z.object({
   age: z
     .number()
     .int()
@@ -141,7 +141,7 @@ const trialSearchSchema = z.object({
     .describe("The page number for the clinical trial result to show."),
 });
 
-type TrialSearchArgs = z.infer<typeof trialSearchSchema>;
+export type TrialSearchArgs = z.infer<typeof trialSearchSchema>;
 
 // The external API nests trial fields under `clinical_trial`, locations
 // under `matched_locations[].facility_info.facility_location`, and match
@@ -279,7 +279,7 @@ function parseTotalsFromSummary(summary: string | undefined): {
   };
 }
 
-async function searchTrials(args: TrialSearchArgs) {
+export async function searchTrials(args: TrialSearchArgs) {
   const apiKey = process.env.CLINICAL_TRIALS_API_KEY;
   if (!apiKey) {
     return {
@@ -391,7 +391,7 @@ export function formatAppliedFilters(args: TrialSearchArgs): string {
   return parts.join(" · ");
 }
 
-function toModelContent(result: unknown, args: TrialSearchArgs) {
+export function toModelContent(result: unknown, args: TrialSearchArgs) {
   const r = result as Awaited<ReturnType<typeof searchTrials>>;
   if (!r.success || !("trials" in r) || !r.trials) return r;
   return {
