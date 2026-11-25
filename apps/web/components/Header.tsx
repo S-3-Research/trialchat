@@ -7,6 +7,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { ModeBadges } from "@/components/ModeBanner";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", Icon: Home },
@@ -40,6 +41,7 @@ export default function Header() {
             {/* Title */}
             <span className="text-xl font-bold tracking-tight text-slate-700 dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-br dark:from-slate-200 dark:to-slate-400 group-hover:opacity-80 transition-opacity">TrialChat</span>
         </Link>
+        <ModeBadges />
       </div>
 
       {/* Right: Actions */}
