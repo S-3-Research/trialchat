@@ -28,4 +28,20 @@ describe("bookmark-derived normal threads", () => {
     await expect(createScopedThread("bookmark_picked_snapshot", [], "Empty")).rejects.toThrow();
     expect(api.create).not.toHaveBeenCalled();
   });
+  it("only stores an opening prompt when one is given", async () => {
+    api.create.mockResolvedValue({ thread_id: "t" });
+    await createScopedThread("bookmark_picked_snapshot", ["A", "B"], "Compare 2 selected trials");
+    await createScopedThread("bookmark_picked_snapshot", ["A"], "Summary: A", [], { initialPrompt: "Summarize A.", autoSend: true });
+    expect(api.create.mock.calls[0][0].metadata).not.toHaveProperty("initialPrompt");
+    expect(api.create.mock.calls[1][0].metadata).toMatchObject({ initialPrompt: "Summarize A.", autoSend: true });
+  });
+});
+describe("scoped Try asking suggestions", async () => {
+  const { getScopedPrompts } = await import("@/lib/scopedPrompts");
+  it("offers single-trial questions for one trial and comparison questions for several", () => {
+    expect(getScopedPrompts(1).map((p) => p.label)).toContain("Summarize this trial");
+    const many = getScopedPrompts(3);
+    expect(many[0].prompt).toContain("Compare these 3 trials");
+    expect(many.every((p) => p.prompt && p.label)).toBe(true);
+  });
 });

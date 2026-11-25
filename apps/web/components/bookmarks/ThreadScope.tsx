@@ -29,8 +29,19 @@ export function ThreadNavigation({ enabled = true }: { enabled?: boolean }) {
           const thread = await createAgentClient().threads.get(id);
           if (thread.metadata?.userId !== getOrCreateGuestUserId()) throw new Error("Thread does not belong to this visitor.");
           await aui.threads.switchToThread(id);
-          if (typeof thread.metadata?.initialPrompt === "string" && !aui.thread.getState().messages.length) {
-            aui.composer.setText(thread.metadata.initialPrompt);
+          // Only on a still-empty thread, so a reload never re-fills.
+          const prompt = thread.metadata?.initialPrompt;
+          if (typeof prompt === "string" && !aui.thread.getState().messages.length) {
+            if (thread.metadata?.autoSend === true) {
+              // One-shot: right after a reload the history may not be loaded yet, so an
+              // empty message list isn't proof the question hasn't been sent. Consume
+              // the flag server-side first; only send once that succeeds.
+              const consumed = await createAgentClient().threads.update(id, { metadata: { ...thread.metadata, autoSend: false } }).then(() => true, () => false);
+              if (consumed) aui.thread.append(prompt);
+              else aui.composer.setText(prompt);
+            } else if (thread.metadata?.autoSend !== false) {
+              aui.composer.setText(prompt);
+            }
           }
         }
         // The clinician homepage flow hands a pre-screen request to the chat.

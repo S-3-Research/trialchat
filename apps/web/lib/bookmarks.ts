@@ -37,6 +37,10 @@ export function addTrialBookmark(storage: Storage, userId: string, trialId: stri
 export function removeTrialBookmark(storage: Storage, userId: string, trialId: string) {
   storage.removeItem(keyFor(userId, trialId));
 }
+/** Re-saves a removed bookmark unchanged (same id/createdAt/snapshot) — used for "Undo". */
+export function restoreTrialBookmark(storage: Storage, bookmark: TrialBookmark) {
+  storage.setItem(keyFor(bookmark.userId, bookmark.trialId), JSON.stringify(bookmark));
+}
 /** `trials` should be the snapshot data (e.g. from the source `TrialBookmark`s) for each ID; entries missing a snapshot are simply omitted, not fetched. */
 export function createTrialScope(type: "bookmark_full_snapshot" | "bookmark_picked_snapshot", trialIds: string[], trials: TrialSnapshot[] = []): Exclude<ThreadContextScope, { type: "trial_search" }> {
   const ids = [...new Set(trialIds)];

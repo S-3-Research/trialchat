@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { ChevronDown } from "lucide-react";
+import { PageShell, PageHeader, SectionHeading, PageFooter } from "@/components/page/Page";
 
 type FaqItem = {
   question: string;
@@ -78,97 +79,67 @@ const FAQ_SECTIONS: FaqSection[] = [
 
 function FaqAccordionItem({ item }: { item: FaqItem }) {
   const [open, setOpen] = useState(false);
+  const [, num, question] = item.question.match(/^(\d+)\.\s*(.*)$/) ?? [undefined, undefined, item.question];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-sm transition hover:border-blue-300 dark:hover:border-blue-500/40">
+    <div
+      className={`rounded-2xl border bg-white dark:bg-slate-900 transition-[box-shadow,border-color] duration-200 ease-out ${
+        open
+          ? "border-slate-300 dark:border-slate-600 shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)]"
+          : "border-slate-200/80 dark:border-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600"
+      }`}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+        className="group flex w-full items-start gap-3 p-5 text-left"
         aria-expanded={open}
       >
-        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-          {item.question}
+        {num && (
+          <span className="mt-0.5 w-5 shrink-0 font-mono text-xs leading-5 tabular-nums text-slate-400 dark:text-slate-500">
+            {num.padStart(2, "0")}
+          </span>
+        )}
+        <span className="flex-1 text-base font-semibold leading-snug text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
+          {question}
         </span>
-        <svg
-          className={`h-4 w-4 flex-shrink-0 text-slate-500 dark:text-slate-400 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
-          }`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
+        <ChevronDown
+          aria-hidden
+          className={`mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`}
+        />
       </button>
-      {open && (
-        <div className="px-5 pb-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          {item.answer}
+      <div className={`accordion-rows ${open ? "accordion-open" : "accordion-closed"}`}>
+        <div>
+          <p className={`${num ? "pl-13 pr-5" : "px-5"} pb-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300`}>
+            {item.answer}
+          </p>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
 export default function FaqPage() {
   return (
-    <div className="h-full w-full overflow-y-auto custom-scrollbar scroll-mask">
-      <div className="mx-auto max-w-4xl px-6 py-12">
-        {/* Header */}
-        <div className="mb-10">
-          <Link
-            href="/"
-            className="mb-4 inline-flex items-center text-sm text-slate-600 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400"
-          >
-            <svg
-              className="mr-2 h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
-            Back to Home
-          </Link>
-          <h1 className="mb-2 text-4xl font-bold text-slate-800 dark:text-white">
-            Frequently Asked Questions
-          </h1>
-          <p className="text-lg text-slate-600 dark:text-slate-300">
-            Answers to common questions about Alzheimer&apos;s disease and participating in research studies
-          </p>
-        </div>
-
-        {/* Sections */}
-        <div className="flex flex-col gap-10">
-          {FAQ_SECTIONS.map((section) => (
-            <div key={section.heading}>
-              <h2 className="mb-4 text-xl font-bold text-slate-800 dark:text-white">
-                {section.heading}
-              </h2>
-              <div className="flex flex-col gap-3">
-                {section.items.map((item) => (
-                  <FaqAccordionItem key={item.question} item={item} />
-                ))}
-              </div>
+    <PageShell>
+      <PageHeader
+        title="Frequently Asked Questions"
+        description="Answers to common questions about Alzheimer's disease and participating in research studies."
+        back={{ href: "/", label: "Back to home" }}
+      />
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-8 lg:grid-cols-2">
+        {FAQ_SECTIONS.map((section) => (
+          <section key={section.heading}>
+            <SectionHeading>{section.heading}</SectionHeading>
+            <div className="flex flex-col gap-3">
+              {section.items.map((item) => (
+                <FaqAccordionItem key={item.question} item={item} />
+              ))}
             </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div className="mt-12 border-t border-slate-200 pt-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Developed by S-3 Research LLC
-        </div>
+          </section>
+        ))}
       </div>
-    </div>
+      <PageFooter />
+    </PageShell>
   );
 }

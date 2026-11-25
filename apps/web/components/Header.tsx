@@ -2,31 +2,31 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bookmark, Home, FileText, UserCog, Settings } from "lucide-react";
+import { Bookmark, CircleHelp, Home, Menu, Settings } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
-import { useVoiceInputMode } from "@/contexts/VoiceInputModeContext";
 import { Tooltip } from "@/components/ui/Tooltip";
 
+const NAV_ITEMS = [
+  { href: "/", label: "Home", Icon: Home },
+  { href: "/faq", label: "FAQ", Icon: CircleHelp },
+  { href: "/bookmarks", label: "Bookmarks", Icon: Bookmark },
+  { href: "/settings", label: "Settings", Icon: Settings },
+] as const;
+
 export default function Header() {
-  const [isOpen, setIsOpen] = useState(false);
   const [showSignInNotice, setShowSignInNotice] = useState(false);
   const { preference, setPreference } = useColorScheme();
   const { fontSize, setFontSize } = useFontSize();
-  const { mode, setMode } = useVoiceInputMode();
 
   const toggleTheme = () => {
     setPreference(preference === "dark" ? "light" : "dark");
   };
 
-  const handleThemeChange = (newPreference: "light" | "dark" | "system") => {
-    setPreference(newPreference);
-  };
-
   return (
     <>
-    <header className="flex-none px-0 pt-4 md:pt-6 pb-4 flex items-center justify-between mx-auto max-w-7xl w-[95%] z-50 transition-all duration-300 ease-in-out">
+    <header className="flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out">
       {/* Left: Logo Area */}
       <div className="flex items-center gap-3">
         <Link href="/" className="flex items-center gap-3 group">
@@ -47,204 +47,37 @@ export default function Header() {
         
         {/* Navigation Links */}
         <nav className="hidden md:flex items-center gap-1">
-            <Link href="/" className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-all text-sm font-medium">
-                {/* Outlined Home Icon */}
-                <svg className="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-                </svg>
-                Home
-            </Link>
-
-            <Link href="/faq" className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-all text-sm font-medium">
-                {/* Outlined Question Mark Icon */}
-                <svg className="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 17.25h.007v.008H12v-.008z" />
-                </svg>
-                FAQ
-            </Link>
-
-            <Link href="/bookmarks" className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-all text-sm font-medium">
-                <Bookmark className="w-5 h-5" strokeWidth={1.5} />
-                Bookmarks
-            </Link>
-
-            <DropdownMenu.Root open={isOpen} onOpenChange={setIsOpen}>
-                <DropdownMenu.Trigger asChild>
-                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-all text-sm font-medium group">
-                        {/* Outlined Settings Icon */}
-                        <svg className="w-5 h-5 group-hover:rotate-90 transition-transform duration-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        Settings
-                    </button>
-                </DropdownMenu.Trigger>
-
-                <DropdownMenu.Portal>
-                    <DropdownMenu.Content
-                      className="z-[60] min-w-[260px] rounded-xl border py-2 shadow-xl border-slate-200 bg-white/95 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 animate-in fade-in-0 zoom-in-95"
-                      sideOffset={8}
-                      align="end"
-                    >
-                      <div className="px-3 py-2.5">
-                        <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Font Size</div>
-                        <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
-                            {([
-                                { value: "small", label: "A-", detail: "Small" },
-                                { value: "medium", label: "A", detail: "Medium" },
-                                { value: "large", label: "A+", detail: "Large" }
-                            ] as const).map(({ value, label, detail }) => (
-                                <button
-                                    key={value}
-                                    onClick={() => setFontSize(value)}
-                                    className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-md transition-all ${
-                                        fontSize === value 
-                                            ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white ring-1 ring-black/5 dark:ring-white/10' 
-                                            : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
-                                    }`}
-                                    title={detail}
-                                >
-                                    <span className={`font-medium leading-none ${value === 'small' ? 'text-xs' : value === 'medium' ? 'text-sm' : 'text-base'}`}>
-                                        {label}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                      </div>
-                      
-                      <DropdownMenu.Separator className="my-1 h-px bg-slate-100 dark:bg-slate-700" />
-                      
-                      <div className="px-3 py-2.5">
-                        <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Voice Input</div>
-                        <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
-                            {[
-                                { value: "web-speech", label: "Web Speech", icon: "🌐" },
-                                { value: "whisper", label: "Whisper", icon: "🤖" },
-                            ].map((option) => (
-                                <button
-                                    key={option.value}
-                                    onClick={() => setMode(option.value as 'web-speech' | 'whisper')}
-                                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-xs transition-all ${
-                                        mode === option.value
-                                            ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-medium ring-1 ring-black/5 dark:ring-white/10' 
-                                            : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
-                                    }`}
-                                >
-                                    <span>{option.icon}</span>
-                                    <span>{option.label}</span>
-                                </button>
-                            ))}
-                        </div>
-                      </div>
-                      
-                      <DropdownMenu.Separator className="my-1 h-px bg-slate-100 dark:bg-slate-700" />
-                      
-                      <div className="px-3 py-2.5">
-                        <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Theme</div>
-                        <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
-                            {['light', 'dark', 'system'].map((t) => (
-                                <button
-                                    key={t}
-                                    onClick={() => handleThemeChange(t as 'light' | 'dark' | 'system')}
-                                    className={`flex-1 text-xs py-1.5 rounded-md capitalize transition-all ${
-                                        preference === t 
-                                            ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-medium ring-1 ring-black/5 dark:ring-white/10' 
-                                            : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
-                                    }`}
-                                >
-                                    {t}
-                                </button>
-                            ))}
-                        </div>
-                      </div>
-
-                        
-                      <DropdownMenu.Separator className="my-1 h-px bg-slate-100 dark:bg-slate-700" />
-                      
-                      <div className="px-3 py-2.5 flex flex-col gap-2">
-                          <DropdownMenu.Item asChild>
-                            <Link
-                              href="/settings"
-                              className="flex items-center gap-2 w-full px-2 py-2 text-xs font-medium text-slate-700 rounded-lg border border-slate-200 bg-slate-50/50 transition-colors hover:bg-slate-100 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:border-slate-600 cursor-pointer outline-none group"
-                            >
-                              <div className="p-1 rounded-md bg-white dark:bg-slate-700 shadow-sm border border-slate-200 dark:border-slate-600 group-hover:border-slate-300 dark:group-hover:border-slate-500 transition-colors">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-3.5 h-3.5">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
-                                </svg>
-                              </div>
-                              <span>General Preferences</span>
-                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-3 h-3 ml-auto opacity-50 group-hover:opacity-100">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                              </svg>
-                            </Link>
-                          </DropdownMenu.Item>
-
-                          <DropdownMenu.Item asChild>
-                            <Link
-                              href="/personalization"
-                              className="flex items-center gap-2 w-full px-2 py-2 text-xs font-medium text-slate-700 rounded-lg border border-slate-200 bg-slate-50/50 transition-colors hover:bg-slate-100 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:border-slate-600 cursor-pointer outline-none group"
-                            >
-                              <div className="p-1 rounded-md bg-white dark:bg-slate-700 shadow-sm border border-slate-200 dark:border-slate-600 group-hover:border-slate-300 dark:group-hover:border-slate-500 transition-colors">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-3.5 h-3.5">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                                </svg>
-                              </div>
-                              <span>Personalization</span>
-                              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-3 h-3 ml-auto opacity-50 group-hover:opacity-100">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                              </svg>
-                            </Link>
-                          </DropdownMenu.Item>
-                        </div>
-                    </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+            {NAV_ITEMS.map(({ href, label, Icon }) => (
+              <Link key={href} href={href} className="group flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors text-sm font-medium">
+                <Icon className={`w-5 h-5 ${href === "/settings" ? "group-hover:rotate-90 transition-transform duration-500" : ""}`} strokeWidth={1.5} />
+                {label}
+              </Link>
+            ))}
         </nav>
         {/* Divider */}
         <div className="mr-4 h-5 w-[1px] bg-slate-300 dark:bg-white/10 hidden md:block"></div>
 
-        {/* Mobile Settings Icon */}
+        {/* Mobile navigation */}
         <DropdownMenu.Root>
              <DropdownMenu.Trigger asChild>
-                <button className="p-2 rounded-full text-slate-500 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors block md:hidden">
-                    <svg className="w-6 h-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-                    </svg>
+                <button aria-label="Menu" className="p-2 rounded-full text-slate-500 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors block md:hidden">
+                    <Menu className="w-6 h-6" strokeWidth={1.5} />
                 </button>
              </DropdownMenu.Trigger>
              <DropdownMenu.Portal>
-                <DropdownMenu.Content className="z-[60] min-w-[200px] rounded-xl border py-2 shadow-xl border-slate-200 bg-white/95 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95" align="end">
-                  <DropdownMenu.Item asChild>
-                    <Link href="/" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <Home className="w-4 h-4" strokeWidth={1.5} />
-                      Home
-                    </Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item asChild>
-                    <Link href="/faq" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <FileText className="w-4 h-4" strokeWidth={1.5} />
-                      FAQ
-                    </Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item asChild>
-                    <Link href="/bookmarks" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <Bookmark className="w-4 h-4" strokeWidth={1.5} />
-                      Bookmarks
-                    </Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item asChild>
-                    <Link href="/personalization" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <UserCog className="w-4 h-4" strokeWidth={1.5} />
-                      Personalization
-                    </Link>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item asChild>
-                    <Link href="/settings" className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-                      <Settings className="w-4 h-4" strokeWidth={1.5} />
-                      Settings
-                    </Link>
-                  </DropdownMenu.Item>
+                <DropdownMenu.Content
+                  sideOffset={8}
+                  align="end"
+                  className="z-[60] w-56 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 py-1 shadow-lg shadow-slate-900/10 dark:shadow-black/40 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-0 zoom-in-95 duration-150"
+                >
+                  {NAV_ITEMS.map(({ href, label, Icon }) => (
+                    <DropdownMenu.Item key={href} asChild>
+                      <Link href={href} className="flex items-center gap-2 px-3 py-3 text-sm text-slate-700 dark:text-slate-200 outline-none data-[highlighted]:bg-slate-50 dark:data-[highlighted]:bg-slate-800">
+                        <Icon className="w-4 h-4 opacity-70" strokeWidth={1.5} />
+                        {label}
+                      </Link>
+                    </DropdownMenu.Item>
+                  ))}
                 </DropdownMenu.Content>
              </DropdownMenu.Portal>
         </DropdownMenu.Root>

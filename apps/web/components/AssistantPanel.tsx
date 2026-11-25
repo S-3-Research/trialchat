@@ -52,6 +52,7 @@ import {
   getStarterPromptsForUser,
 } from "@/lib/config";
 import { toChatStarterPrompts } from "@/lib/types/prompts";
+import { getScopedPrompts } from "@/lib/scopedPrompts";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { INTAKE_STORAGE_KEY, type IntakeData } from "@/lib/types/intake";
@@ -911,7 +912,7 @@ function AssistantPanelBody({
                     isScoped={!!scope}
                     placeholder={scope ? "Ask about these trials…" : PLACEHOLDER_INPUT}
                     greeting={scope ? (scope.trialIds.length === 1 ? "Discuss this trial" : `Discuss these ${scope.trialIds.length} trials`) : greeting}
-                    prompts={scope ? [] : prompts}
+                    prompts={scope ? getScopedPrompts(scope.trialIds.length) : prompts}
                     intakeData={intakeData}
                   />}
                 </div>
@@ -1016,7 +1017,7 @@ function AssistantPanelBody({
                     isScoped={!!scope}
                     placeholder={scope ? "Ask about these trials…" : PLACEHOLDER_INPUT}
                     greeting={scope ? (scope.trialIds.length === 1 ? "Discuss this trial" : `Discuss these ${scope.trialIds.length} trials`) : greeting}
-                    prompts={scope ? [] : prompts}
+                    prompts={scope ? getScopedPrompts(scope.trialIds.length) : prompts}
                     intakeData={intakeData}
                   />}
                 </div>

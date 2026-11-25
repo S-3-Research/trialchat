@@ -16,7 +16,7 @@ import { useTrialSearchOptional } from "@/contexts/TrialSearchContext";
  * with `children` (e.g. the "#NN" label) rendered alongside it. `trial` is captured
  * into the bookmark as-is — it's the only copy of this trial's data any frozen
  * conversation built from it will ever see. */
-export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, iconClassName = "h-3 w-3", showLabel, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; pillClassName?: string; /** Icon size for the `pillClassName` variant. */ iconClassName?: string; /** `pillClassName` variant: icon followed by "Save" / "Saved". */ showLabel?: boolean; children?: ReactNode }) {
+export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, iconClassName = "h-3 w-3", showLabel, onToggle, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; pillClassName?: string; /** Icon size for the `pillClassName` variant. */ iconClassName?: string; /** `pillClassName` variant: icon followed by "Save" / "Saved". */ showLabel?: boolean; /** Replaces the built-in add/remove + confirmation toast (e.g. /bookmarks' animated remove with undo). */ onToggle?: (next: boolean) => void; children?: ReactNode }) {
   const { ready, error, isTrialBookmarked, setBookmarked } = useBookmarks();
   const trialId = trial.id!;
   const active = isTrialBookmarked(trialId);
@@ -34,6 +34,7 @@ export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact,
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     const next = !active;
+    if (onToggle) return onToggle(next);
     setBookmarked(trialId, next, toTrialSnapshot(trial), { sourceThreadId, sourceSearchId });
     show(next ? "Saved to Bookmarks" : "Removed from Bookmarks", next ? "success" : "info");
   };

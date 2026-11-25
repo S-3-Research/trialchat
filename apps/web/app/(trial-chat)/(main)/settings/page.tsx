@@ -2,7 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { IntakeFormEdit } from "@/components/IntakeFormEdit";
+import Link from "next/link";
+import { IntakeFormEdit, SettingsRow } from "@/components/IntakeFormEdit";
+import { ChoiceCard } from "@/components/intake/ChoiceCard";
+import { useVoiceInputMode, type VoiceInputMode } from "@/contexts/VoiceInputModeContext";
+import { PageShell, PageHeader, btnPrimary } from "@/components/page/Page";
 import type { IntakeData } from "@/lib/types/intake";
 import { INTAKE_STORAGE_KEY } from "@/lib/types/intake";
 
@@ -41,53 +45,65 @@ export default function SettingsPage() {
     }
   };
 
-  const handleCancel = () => {
-    router.push("/chat");
-  };
+  const header = (
+    <PageHeader
+      title="General Preferences"
+      description="Update your chat preferences. They are saved in this browser and used when you chat."
+      back={{ href: "/chat", label: "Back to chat" }}
+    />
+  );
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-lg text-slate-600 dark:text-slate-400">Loading preferences...</div>
-      </div>
+      <PageShell>
+        {header}
+        <div aria-hidden className="space-y-8 animate-pulse motion-reduce:animate-none">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] lg:gap-8">
+              <div className="h-6 w-2/3 rounded-md bg-slate-200/70 dark:bg-slate-800/70" />
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[0, 1, 2].map((j) => <div key={j} className="h-24 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900" />)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto custom-scrollbar scroll-mask">
-      <div className="mx-auto max-w-4xl px-6 py-12">
-        <div className="rounded-2xl bg-white/50 backdrop-blur-xl border border-slate-200/50 shadow-sm dark:bg-slate-900/50 dark:border-slate-800/50 p-6 sm:p-8">
-          <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            General Preferences
-          </h1>
-          <p className="mt-2 text-slate-600 dark:text-slate-400">
-            Update your chat preferences. They are saved in this browser and used when you chat.
-          </p>
+    <PageShell>
+      {header}
+      {intakeData ? (
+        <IntakeFormEdit initialData={intakeData} onSave={handleSave} isSaving={isSaving}>
+          <VoiceInputRow />
+        </IntakeFormEdit>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 p-12 text-center">
+          <h2 className="text-xl font-semibold">No preferences yet</h2>
+          <p className="mt-2 text-slate-500 dark:text-slate-400">Complete the intake form in chat to get started.</p>
+          <Link href="/chat" className={`${btnPrimary} mt-4`}>Go to chat</Link>
         </div>
+      )}
+    </PageShell>
+  );
+}
 
-        {intakeData ? (
-          <IntakeFormEdit
-            initialData={intakeData}
-            onSave={handleSave}
-            onCancel={handleCancel}
-            isSaving={isSaving}
-          />
-        ) : (
-          <div className="text-center py-12">
-            <p className="text-slate-600 dark:text-slate-400 mb-4">
-              No preferences found. Complete the intake form to get started.
-            </p>
-            <button
-              onClick={() => router.push("/chat")}
-              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition shadow-sm"
-            >
-              Go to Chat
-            </button>
-          </div>
-        )}
+const VOICE_OPTIONS: { value: VoiceInputMode; label: string; description: string }[] = [
+  { value: "whisper", label: "High accuracy", description: "AI transcription — best for medical terms and longer messages" },
+  { value: "web-speech", label: "Standard", description: "Your browser's built-in speech recognition — faster, less accurate" },
+];
+
+/** Applies immediately (not part of the save bar), like the header's theme and font-size toggles. */
+function VoiceInputRow() {
+  const { mode, setMode } = useVoiceInputMode();
+  return (
+    <SettingsRow title="Voice input" description="How the microphone in chat turns speech into text. Applies immediately.">
+      <div role="radiogroup" aria-label="Voice input" className="grid gap-3 sm:grid-cols-3">
+        {VOICE_OPTIONS.map((o) => (
+          <ChoiceCard key={o.value} label={o.label} description={o.description} checked={mode === o.value} isDefault={o.value === "whisper"} onSelect={() => setMode(o.value)} />
+        ))}
       </div>
-    </div>
-    </div>
+    </SettingsRow>
   );
 }

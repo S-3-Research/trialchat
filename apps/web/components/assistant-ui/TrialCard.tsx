@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X as XIcon, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
+import { X as XIcon, Check, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
 import type { Trial } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { useBookmarks } from "@/hooks/useBookmarks";
@@ -149,6 +149,9 @@ export function TrialCard({
   mode = "search-results",
   onOpenDetails,
   showStatus = true,
+  savedLabel,
+  note,
+  onBookmarkToggle,
 }: {
   trial: Trial;
   index: number;
@@ -160,12 +163,20 @@ export function TrialCard({
   onAsk: (question: string) => void;
   sourceThreadId?: string;
   sourceSearchId?: string;
-  mode?: "search-results" | "bookmark-snapshot";
+  /** `saved`: the /bookmarks page — a checkbox replaces the "#N" index, no inline details, no "In chat" badge. */
+  mode?: "search-results" | "bookmark-snapshot" | "saved";
   /** Opens the details sheet; without it, "View details" expands inline. */
   onOpenDetails?: () => void;
   /** False when every result shares the same status (then only non-recruiting trials are labelled). */
   showStatus?: boolean;
+  /** `saved` mode: e.g. "Saved 2d ago", shown under the location. */
+  savedLabel?: string;
+  /** `saved` mode: shown in place of the conditions line when the trial has none (e.g. legacy bookmarks without a snapshot). */
+  note?: string;
+  /** Overrides the bookmark button's own add/remove (see BookmarkButton's `onToggle`). */
+  onBookmarkToggle?: (next: boolean) => void;
 }) {
+  const isSaved = mode === "saved";
   const [expanded, setExpanded] = useState(false);
   // The Ask menu is portalled to <body> and positioned from the trigger's
   // rect: rows are their own containing block / stacking context (entrance
@@ -235,7 +246,7 @@ export function TrialCard({
 
   return (
     <div
-      className={`group/card @container relative rounded-2xl border p-4 xl:p-5 animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
+      className={`group/card @container relative rounded-2xl border ${isSaved ? "flex h-full flex-col p-5" : "p-4 xl:p-5"} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
         dimmed
           ? "cursor-default"
           : "cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)]"
@@ -247,7 +258,8 @@ export function TrialCard({
           : `border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 ${dimmed ? "" : "hover:border-slate-300 dark:hover:border-slate-600"}`
       }`}
       tabIndex={0}
-      aria-label={`${trial.title ?? trial.id ?? "Trial"}${selected ? ", highlighted" : ""}`}
+      {...(isSaved ? { role: "checkbox", "aria-checked": selected } : {})}
+      aria-label={`${trial.title ?? trial.id ?? "Trial"}${selected && !isSaved ? ", highlighted" : ""}`}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!dimmed) (onOpenDetails ?? onToggleSelect)(); } }}
       onClick={dimmed ? undefined : onOpenDetails ?? onToggleSelect}
     >
@@ -266,17 +278,30 @@ export function TrialCard({
         }`}
       />
 
-      <div className="flex flex-col gap-3 @lg:flex-row @lg:gap-5">
+      <div className={`flex flex-col gap-3 @lg:flex-row @lg:gap-5 ${isSaved ? "flex-1" : ""}`}>
         {/* What it is */}
         <div className="flex-1 min-w-0">
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mb-1 text-[0.8125rem] text-slate-500 dark:text-slate-400">
-            {/* Result number stays: chat answers may refer to "#2". */}
-            <span className={`font-mono text-xs tabular-nums ${asked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
-              #{index + 1}
-            </span>
+          <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${isSaved ? "mb-2" : "mb-1"} text-[0.8125rem] text-slate-500 dark:text-slate-400`}>
+            {isSaved ? (
+              <span
+                aria-hidden
+                className={`mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors duration-150 ${
+                  selected
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-transparent group-hover/card:border-slate-400 dark:group-hover/card:border-slate-500"
+                }`}
+              >
+                <Check className="h-3 w-3" strokeWidth={3} />
+              </span>
+            ) : (
+              /* Result number stays: chat answers may refer to "#2". */
+              <span className={`font-mono text-xs tabular-nums ${asked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
+                #{index + 1}
+              </span>
+            )}
             {statusShown && (
               <>
-                <span aria-hidden>·</span>
+                {!isSaved && <span aria-hidden>·</span>}
                 <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
                   <span className={`w-1.5 h-1.5 rounded-full ${isRecruiting ? "bg-emerald-500" : "bg-slate-400 dark:bg-slate-500"}`} />
                   {trial.recruitment_status ? abbreviateStatus(trial.recruitment_status) : "Status unknown"}
@@ -289,14 +314,14 @@ export function TrialCard({
                 {k}
               </span>
             ))}
-            {selected && !asked && (
+            {selected && !asked && !isSaved && (
               <span className="ml-1 rounded-full bg-blue-100 dark:bg-blue-500/20 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
                 In chat
               </span>
             )}
           </p>
           <h3
-            className={`text-base font-semibold leading-snug line-clamp-2 transition-colors ${
+            className={`text-base font-semibold leading-snug line-clamp-2 transition-colors ${isSaved ? "min-h-[2lh]" : ""} ${
               asked
                 ? "text-emerald-700 dark:text-emerald-400"
                 : `text-slate-900 dark:text-white ${dimmed ? "" : "group-hover/card:text-blue-700 dark:group-hover/card:text-blue-300"}`
@@ -306,6 +331,9 @@ export function TrialCard({
           </h3>
           {trial.conditions?.length ? (
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 truncate">{trial.conditions.join(", ")}</p>
+          ) : isSaved ? (
+            // Always reserve the line so every saved card has the same height.
+            <p className="mt-1 text-sm text-slate-400 dark:text-slate-500 truncate">{note ?? "\u00a0"}</p>
           ) : null}
           {unmet.length > 0 && (
             <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
@@ -319,7 +347,7 @@ export function TrialCard({
           )}
 
           {/* No details sheet (bookmark snapshots): details expand in place. */}
-          {!onOpenDetails && (
+          {!onOpenDetails && !isSaved && (
             <>
               <button
                 type="button"
@@ -380,6 +408,7 @@ export function TrialCard({
                 +{moreSites} more {moreSites === 1 ? "site" : "sites"}
               </p>
             )}
+            {savedLabel && <p className="text-xs text-slate-400 dark:text-slate-500">{savedLabel}</p>}
           </div>
           {mode !== "bookmark-snapshot" && (
             <div className="flex items-center gap-1">
@@ -388,6 +417,7 @@ export function TrialCard({
                   trial={trial}
                   sourceThreadId={sourceThreadId}
                   sourceSearchId={sourceSearchId}
+                  onToggle={onBookmarkToggle}
                   showLabel
                   iconClassName="w-3.5 h-3.5"
                   pillClassName={`text-[0.8125rem] font-semibold pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
@@ -450,7 +480,9 @@ export function TrialCard({
                       className="fixed z-[60] w-56 text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 animate-trial-menu-pop-in"
                     >
                       {/* Pins this trial as Chat context (the "Re: …" pill on the
-                          composer) so the user can type their own question. */}
+                          composer) so the user can type their own question.
+                          The bookmarks page has no composer, so it's omitted there. */}
+                      {!isSaved && <>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -469,6 +501,7 @@ export function TrialCard({
                         {selected ? "Remove from chat" : "Ask my own question"}
                       </button>
                       <div className="my-1 border-t border-slate-200/70 dark:border-slate-700/60" />
+                      </>}
                       <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-slate-400 dark:text-slate-500">Quick questions</p>
                       <button type="button" onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
                         <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />

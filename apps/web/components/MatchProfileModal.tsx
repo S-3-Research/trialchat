@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { ArrowRight, X, Zap } from "lucide-react";
 import { MATCH_PROFILE_KEY, readMatchProfile, type MatchProfile } from "@/lib/matchProfile";
+import { fieldCls } from "@/components/page/Page";
 
 export type { MatchProfile };
 
@@ -22,6 +24,9 @@ export function MatchProfileModal({ onConfirm, onClose }: MatchProfileModalProps
   const [gender, setGender] = useState("");
   const [zipcode, setZipcode] = useState("");
   const [errors, setErrors] = useState<Partial<MatchProfile>>({});
+  const ageRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { ageRef.current?.focus(); }, []);
 
   // Pre-fill from localStorage
   useEffect(() => {
@@ -68,163 +73,144 @@ export function MatchProfileModal({ onConfirm, onClose }: MatchProfileModalProps
     onConfirm(profile, message);
   };
 
-  // Close on backdrop click
-  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) onClose();
+  const clearAll = () => {
+    if (typeof window !== "undefined") localStorage.removeItem(MATCH_PROFILE_KEY);
+    setAge("");
+    setGender("");
+    setZipcode("");
+    setErrors({});
   };
+  const hasAny = !!(age || gender || zipcode);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md overflow-y-auto animate-modal-backdrop-in"
-      onClick={handleBackdropClick}
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-sm animate-modal-backdrop-in"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      {/* Centering wrapper — padding ensures modal never clips at top/bottom on mobile */}
-      <div className="flex min-h-full items-center justify-center p-4">
-
-      {/* Card */}
-      <div className="relative w-full max-w-sm rounded-2xl shadow-2xl animate-modal-card-in" onClick={e => e.stopPropagation()}>
-
-        {/* Card body */}
-        <div className="relative rounded-2xl bg-white dark:bg-[#0f1623] border border-blue-100/40 dark:border-blue-900/30 p-8">
-
-          {/* Close button */}
+      {/* Centering wrapper — padding ensures the modal never clips at top/bottom on mobile */}
+      <div className="flex min-h-full items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="match-title"
+          noValidate
+          onSubmit={(e) => { e.preventDefault(); handleConfirm(); }}
+          className="relative w-full max-w-md overflow-hidden rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-white dark:bg-slate-900 p-6 shadow-2xl shadow-blue-900/10 text-slate-800 dark:text-slate-100 animate-modal-card-in"
+        >
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             aria-label="Close"
+            className="absolute right-4 top-4 z-10 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X className="h-4 w-4" />
           </button>
 
-          {/* Header */}
-          <div className="mb-6">
-            <div className="flex items-center gap-2.5 mb-1.5">
-              {/* Zap icon matching Match button */}
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-50 to-sky-100 dark:from-blue-900/40 dark:to-sky-900/30 flex items-center justify-center shrink-0 shadow-sm">
-                <svg className="w-4 h-4 text-blue-600 fill-current" viewBox="0 0 24 24">
-                  <path d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                </svg>
-              </div>
-              <h2 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
-                Find Your Match
-              </h2>
+          {/* Soft brand glow behind the header */}
+          <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full bg-gradient-to-r from-blue-400/20 to-sky-300/20 blur-3xl dark:from-blue-500/15 dark:to-sky-400/10" />
+
+          <div className="relative flex items-center gap-2.5 pr-8">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-sky-100 shadow-sm ring-1 ring-blue-100 dark:from-blue-900/40 dark:to-sky-900/30 dark:ring-blue-800/40">
+              <Zap aria-hidden className="h-4 w-4 fill-current text-blue-600 dark:text-blue-400" />
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-              Tell us a bit about yourself to find the most relevant clinical trials.
-            </p>
+            <h2 id="match-title" className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-xl font-semibold leading-snug text-transparent">Find your match</h2>
           </div>
+          <p className="relative mt-2 text-sm text-slate-500 dark:text-slate-400">Tell us a bit about yourself to find the most relevant clinical trials.</p>
 
-          {/* Form */}
-          <div className="space-y-4">
-
-            {/* Age */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                Age
+          <div className="mt-5 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Age</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={120}
+                  ref={ageRef}
+                  value={age}
+                  onChange={(e) => { setAge(e.target.value); setErrors((x) => ({ ...x, age: undefined })); }}
+                  placeholder="e.g. 65"
+                  aria-invalid={!!errors.age}
+                  className={fieldCls}
+                />
               </label>
-              <input
-                type="number"
-                min={1}
-                max={120}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                placeholder="e.g. 45"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-              />
-              {errors.age && (
-                <p className="mt-1 text-xs text-red-500">{errors.age}</p>
-              )}
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">ZIP code</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  value={zipcode}
+                  onChange={(e) => { setZipcode(e.target.value); setErrors((x) => ({ ...x, zipcode: undefined })); }}
+                  placeholder="e.g. 10001"
+                  maxLength={10}
+                  aria-invalid={!!errors.zipcode}
+                  className={fieldCls}
+                />
+              </label>
             </div>
-
-            {/* Gender */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                Gender
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {GENDER_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setGender(opt.value)}
-                    className={`w-full rounded-xl px-3 py-2 text-sm font-medium transition-all ${
-                      gender === opt.value
-                        ? "border border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/10"
-                        : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+            {(errors.age || errors.zipcode) && (
+              <div role="alert" className="-mt-2 space-y-0.5 text-xs text-red-600 dark:text-red-400">
+                {errors.age && <p>{errors.age}</p>}
+                {errors.zipcode && <p>{errors.zipcode}</p>}
               </div>
-              {errors.gender && (
-                <p className="mt-1 text-xs text-red-500">{errors.gender}</p>
-              )}
-            </div>
+            )}
 
-            {/* ZIP Code */}
             <div>
-              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">
-                ZIP Code
-              </label>
-              <input
-                type="text"
-                value={zipcode}
-                onChange={(e) => setZipcode(e.target.value)}
-                placeholder="e.g. 10001"
-                maxLength={10}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all"
-              />
-              {errors.zipcode && (
-                <p className="mt-1 text-xs text-red-500">{errors.zipcode}</p>
-              )}
+              <span id="match-gender" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Gender</span>
+              <div role="radiogroup" aria-labelledby="match-gender" className="grid grid-cols-2 gap-2">
+                {GENDER_OPTIONS.map((opt) => {
+                  const checked = gender === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      onClick={() => { setGender(opt.value); setErrors((x) => ({ ...x, gender: undefined })); }}
+                      className={`h-10 rounded-xl border px-3 text-sm font-medium transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.97] ${
+                        checked
+                          ? "border-blue-300 dark:border-blue-500/50 bg-blue-50/50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                          : `bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 ${errors.gender ? "border-red-400 dark:border-red-500" : "border-slate-200/80 dark:border-slate-700/70"}`
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {errors.gender && <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">{errors.gender}</p>}
             </div>
           </div>
 
-          {/* Confirm button — rotating gradient border via padding technique, no overflow-hidden needed */}
-          <div className="mt-6 shadow-lg shadow-blue-500/25 transition-transform hover:scale-[1.02] active:scale-[0.98]" style={{ borderRadius: '12px' }}>
+          {/* Signature CTA — same rotating shimmer border as the chat panel's "Find Matching Trials" button. */}
+          <div className="mt-6 rounded-xl shadow-lg shadow-blue-500/25 transition-transform duration-150 ease-out hover:scale-[1.02] active:scale-[0.98] motion-reduce:hover:scale-100">
             <div className="shimmer-border-btn">
               <button
-                onClick={handleConfirm}
-                className="group w-full focus:outline-none py-3 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 text-sm font-bold"
-                style={{ borderRadius: '10px' }}
+                type="submit"
+                className="group flex h-11 w-full items-center justify-center gap-2 bg-white text-sm font-semibold transition-colors hover:bg-slate-50 focus:outline-none dark:bg-slate-900 dark:hover:bg-slate-800"
+                style={{ borderRadius: "10px" }}
               >
-                <svg className="w-4 h-4 text-blue-600 fill-current" viewBox="0 0 24 24">
-                  <path d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                </svg>
-                <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
-                  Find Matching Trials
-                </span>
-                <svg className="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                </svg>
+                <Zap aria-hidden className="h-4 w-4 fill-current text-blue-600" />
+                <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">Find matching trials</span>
+                <ArrowRight aria-hidden className="h-4 w-4 text-sky-500 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
-
-          {/* Clear button */}
-          <div className="mt-3 flex justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  localStorage.removeItem(MATCH_PROFILE_KEY);
-                }
-                setAge('');
-                setGender('');
-                setZipcode('');
-                setErrors({});
-              }}
-              className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline-offset-2 hover:underline"
-            >
-              clear
-            </button>
-          </div>
-
-        </div>
-      </div>
+          {hasAny && (
+            <div className="mt-3 text-center">
+              <button type="button" onClick={clearAll} className="text-xs font-medium text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 transition-colors">
+                Clear saved info
+              </button>
+            </div>
+          )}
+        </form>
       </div>
     </div>
   );

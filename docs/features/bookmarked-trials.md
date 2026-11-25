@@ -1,7 +1,13 @@
 # Bookmarked Trials
 
 Entry point: `/bookmarks` (header navigation). Search results in
-`/chat` and the full-page collection reuse `TrialCard`.
+`/chat` and the full-page collection reuse `TrialCard` (the collection uses
+`mode="saved"`: a checkbox instead of the result number, the saved date, and no
+inline details).
+
+On `/bookmarks`, clicking a card toggles selection; a floating bar then offers
+Compare / Clear. Removing a bookmark shows an Undo toast for 5 seconds, which
+restores the original record (same `createdAt` and snapshot). `/` focuses search.
 
 ## Ownership and persistence
 
@@ -22,8 +28,12 @@ metadata. There is no permanent bookmark thread. Creating from all bookmarks
 uses `bookmark_full_snapshot`; creating from selected or single trials uses
 `bookmark_picked_snapshot`. Creation saves `contextScope` — including each
 trial's data as captured at bookmark time — into the graph checkpoint
-before navigating. The intent is prefilled in the composer without sending a
-message automatically. Titles and scope counts appear in normal history.
+before navigating. A card's Ask preset (Summarize / Explain eligibility) is a
+complete question, so it is sent as soon as the conversation opens; the
+`autoSend` thread-metadata flag is consumed server-side first, so a reload
+never re-sends it. Compare / "Chat about all" open on scope-aware "Try asking"
+suggestions (`lib/scopedPrompts.ts`) with an empty composer. Titles and scope
+counts appear in normal history.
 
 ## Fixed conversation scope
 
@@ -59,7 +69,7 @@ Empty collections direct back to Bookmarks. No existing messages are rewritten.
 The collection reads each trial's data directly from its stored bookmark using
 [ClinicalTrials.gov API v2](https://clinicaltrials.gov/data-api/api), with bounded
 client concurrency. Failed or unsupported IDs stay in the collection as ID-only
-cards with an error and a refresh action. Filtering does not delete records.
+cards with an error; the collection refreshes automatically on window focus. Filtering does not delete records.
 The resolver supports NCT IDs; non-NCT IDs remain saved but need a data-source
 adapter to resolve their details.
 

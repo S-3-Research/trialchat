@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { getOrCreateGuestUserId } from "@/lib/guestId";
-import { addTrialBookmark, removeTrialBookmark, readBookmarks, BOOKMARK_EVENT, type TrialBookmark, type TrialSnapshot } from "@/lib/bookmarks";
+import { addTrialBookmark, removeTrialBookmark, restoreTrialBookmark, readBookmarks, BOOKMARK_EVENT, type TrialBookmark, type TrialSnapshot } from "@/lib/bookmarks";
 
 export function useBookmarks() {
   const [bookmarks, setBookmarks] = useState<TrialBookmark[]>([]);
@@ -33,6 +33,12 @@ export function useBookmarks() {
       window.dispatchEvent(new Event(BOOKMARK_EVENT));
     } catch { setError("Could not save your bookmark. Please try again."); }
   };
-  return { bookmarks, ready, error, refresh, setBookmarked, isTrialBookmarked: (id: string) => bookmarks.some((b) => b.trialId === id) };
+  const restoreBookmark = (bookmark: TrialBookmark) => {
+    try {
+      restoreTrialBookmark(localStorage, bookmark);
+      window.dispatchEvent(new Event(BOOKMARK_EVENT));
+    } catch { setError("Could not restore your bookmark. Please try again."); }
+  };
+  return { bookmarks, ready, error, refresh, setBookmarked, restoreBookmark, isTrialBookmarked: (id: string) => bookmarks.some((b) => b.trialId === id) };
 }
 
