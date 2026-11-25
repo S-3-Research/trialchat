@@ -2,6 +2,7 @@
 
 import type { FC, ComponentProps } from "react";
 import { useEffect, useRef, useState } from "react";
+import { VOICE_INPUT_ERROR_EVENT } from "@/lib/voiceDictationAdapters";
 import {
   ThreadPrimitive,
   ComposerPrimitive,
@@ -381,6 +382,22 @@ const AssistantMessage: FC = () => {
   );
 };
 
+/** Dictation adapters report failures (mic blocked, transcription failed, nothing heard) via VOICE_INPUT_ERROR_EVENT. */
+const VoiceInputError: FC = () => {
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onError = (e: Event) => {
+      setMessage((e as CustomEvent<string>).detail);
+      clearTimeout(timer);
+      timer = setTimeout(() => setMessage(null), 5000);
+    };
+    window.addEventListener(VOICE_INPUT_ERROR_EVENT, onError);
+    return () => { window.removeEventListener(VOICE_INPUT_ERROR_EVENT, onError); clearTimeout(timer); };
+  }, []);
+  return message ? <p role="alert" className="px-2 text-[13px] text-red-600 dark:text-red-400">{message}</p> : null;
+};
+
 const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
   const { search, toggleTrialSelection, markTrialAsked } = useTrialSearch();
   const scopedTrials = (search.selectedTrialIds ?? [])
@@ -432,6 +449,7 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
       <AuiIf condition={(s) => s.composer.dictation != null}>
         <ComposerPrimitive.DictationTranscript className="px-2 text-[13px] text-blue-500 dark:text-blue-400 italic" />
       </AuiIf>
+      <VoiceInputError />
       <div className="flex items-end gap-1.5">
         <ComposerPrimitive.Input
           placeholder={scopedTrials.length > 0 ? "Ask about this trial…" : placeholder}
@@ -442,10 +460,10 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
             DictationAdapter configured (see lib/voiceDictationAdapters.ts).
             Mic swaps to a pulsing stop button while a session is active. */}
         <AuiIf condition={(s) => s.thread.capabilities.dictation && s.composer.dictation == null}>
-          <ComposerPrimitive.Dictate
-            asChild
-          >
-            <Tooltip label="Start voice input">
+          {/* Tooltip must wrap the primitive, not sit inside `asChild`: Tooltip
+              doesn't forward props, so Dictate's onClick would never reach the button. */}
+          <Tooltip label="Start voice input">
+            <ComposerPrimitive.Dictate asChild>
               <button
                 type="button"
                 aria-label="Start voice input"
@@ -453,12 +471,12 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
               >
                 <Mic className="w-4 h-4" strokeWidth={1.75} />
               </button>
-            </Tooltip>
-          </ComposerPrimitive.Dictate>
+            </ComposerPrimitive.Dictate>
+          </Tooltip>
         </AuiIf>
         <AuiIf condition={(s) => s.composer.dictation != null}>
-          <ComposerPrimitive.StopDictation asChild>
-            <Tooltip label="Stop voice input">
+          <Tooltip label="Stop voice input">
+            <ComposerPrimitive.StopDictation asChild>
               <button
                 type="button"
                 aria-label="Stop voice input"
@@ -466,8 +484,8 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
               >
                 <Square className="w-3.5 h-3.5 fill-current" strokeWidth={0} />
               </button>
-            </Tooltip>
-          </ComposerPrimitive.StopDictation>
+            </ComposerPrimitive.StopDictation>
+          </Tooltip>
         </AuiIf>
         <ThreadPrimitive.If running>
           <ComposerPrimitive.Cancel className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-slate-800 text-white hover:bg-slate-700 transition-colors">

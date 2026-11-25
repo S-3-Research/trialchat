@@ -62,7 +62,8 @@ export function correctMedicalTerms(text: string): string {
   
   for (const [wrong, right] of sortedTerms) {
     // Case-insensitive replacement, preserving sentence case
-    const regex = new RegExp(`\\b${wrong}\\b`, 'gi');
+    // `(?!['’]s)`: "Alzheimer's" must not match `alzheimer` (→ "Alzheimer's's").
+    const regex = new RegExp(`\\b${wrong}\\b(?!['’]s)`, 'gi');
     corrected = corrected.replace(regex, (match) => {
       // If the match starts with uppercase, capitalize the replacement
       if (match[0] === match[0].toUpperCase()) {
