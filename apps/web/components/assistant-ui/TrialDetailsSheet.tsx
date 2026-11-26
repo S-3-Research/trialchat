@@ -7,6 +7,8 @@ import {
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
+import { TransientBadge } from "@/components/ui/TransientBadge";
+import type { TransientToastState } from "@/hooks/useTransientToast";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
@@ -535,6 +537,7 @@ export function TrialDetailsSheet({
   sourceSearchId,
   backLabel = "Back to results",
   showBookmark = true,
+  toast,
 }: {
   trial: Trial | undefined;
   open: boolean;
@@ -560,6 +563,8 @@ export function TrialDetailsSheet({
   backLabel?: string;
   /** False for bookmark snapshots, which must never mutate live bookmarks. */
   showBookmark?: boolean;
+  /** The Trial Panel's header toast; the sheet covers that header, so it shows it here instead. */
+  toast?: TransientToastState;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   // Keep rendering the last trial while the sheet slides out.
@@ -624,6 +629,8 @@ export function TrialDetailsSheet({
                   <ArrowLeft className="w-4 h-4" strokeWidth={2} />
                   {backLabel}
                 </button>
+                <div className="flex min-w-0 items-center gap-2">
+                {toast && <TransientBadge toast={toast} />}
                 {pos && pos.total > 1 && (
                   <div className="-mr-1.5 flex items-center gap-0.5">
                     <button type="button" className={NAV_BTN} onClick={onPrev} disabled={!onPrev} aria-label="Previous trial" title="Previous trial (←)">
@@ -637,6 +644,7 @@ export function TrialDetailsSheet({
                     </button>
                   </div>
                 )}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${isRecruiting ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />

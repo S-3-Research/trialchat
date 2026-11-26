@@ -314,6 +314,9 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   // "Next" on the last loaded result fetches the next page, then advances
   // once it arrives: holds the index we were on when that was requested.
   const advanceFromRef = useRef<number | null>(null);
+  // Set when the details sheet's Next triggers a page load (see the
+  // `lastChangeEvent` effect below); cleared by the list's own Load more.
+  const pageFromSheetRef = useRef(false);
   useEffect(() => {
     const from = advanceFromRef.current;
     if (from === null) return;
@@ -403,12 +406,33 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     const event = search.lastChangeEvent;
     if (!event || event.id === lastShownChangeIdRef.current) return;
     lastShownChangeIdRef.current = event.id;
-    show(
-      event.kind === "page"
-        ? `${search.pagination.total} trials shown`
-        : `Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`
-    );
-  }, [search.lastChangeEvent, search.pagination.total, show]);
+    // Paging from the list needs no confirmation: the new cards and the
+    // footer's "Showing X of Y" show it. Paging from the details sheet's
+    // Next does, since the sheet covers the list (it renders this same
+    // toast in its own header).
+    if (event.kind === "page") {
+      if (pageFromSheetRef.current) {
+        pageFromSheetRef.current = false;
+        show(`Showing ${search.results.length} of ${search.pagination.total} trials`, "info");
+      }
+      return;
+    }
+    show(`Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`);
+  }, [search.lastChangeEvent, search.pagination.total, search.results.length, show]);
+
+  // Bring the next page's placeholders into view as soon as they appear.
+  // They replace the "Load more" footer at the very bottom of the list,
+  // so without this they can land just below the visible area (seen on
+  // iPad, where the footer's removal also shifted the list down).
+  const loadingMoreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (search.status !== "loading-more") return;
+    const frame = requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      loadingMoreRef.current?.firstElementChild?.firstElementChild?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [search.status]);
 
   // Keep the previous thread's cards hidden while fetching this checkpoint.
   if (isHydrating) return <TrialPanelSkeleton />;
@@ -541,7 +565,11 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
             />
           ))}
           {/* Next page's placeholders sit where its cards will land. */}
-          {status === "loading-more" && <TrialListSkeleton count={2} />}
+          {status === "loading-more" && (
+            <div ref={loadingMoreRef}>
+              <TrialListSkeleton count={Math.min(3, Math.max(1, (pagination.total || 0) - results.length))} />
+            </div>
+          )}
           </div>
           )}
 
@@ -553,22 +581,25 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
            * left) or the "X of Y shown" summary (no pages left).
            */}
           {!editingFilters && !showSkeleton && results.length > 0 && status === "success" && (
-            <div className="flex justify-center pt-5 pb-4">
+            <div className="flex flex-col items-center gap-2 pt-5 pb-4">
               {pagination.hasNextPage ? (
+                <>
                 <button
                   type="button"
                   onClick={() => {
-                    // Same optimistic-toast rationale as the refine
-                    // submit handler above — don't make the user wait
-                    // for the next page's round-trip before the panel
-                    // acknowledges the click.
-                    show("Loading more…", "info");
+                    pageFromSheetRef.current = false;
                     loadNextTrialSearchPage();
                   }}
                   className="text-xs font-semibold px-4 py-2 rounded-full border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)] hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                 >
                   Load more
                 </button>
+                {pagination.total > results.length && (
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    Showing {results.length} of {pagination.total} trials
+                  </span>
+                )}
+                </>
               ) : (
                 <span className="text-xs text-slate-400 dark:text-slate-500">
                   {results.length} of {pagination.total || results.length} trials
@@ -583,6 +614,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
       open={!!detailTrial}
       onClose={closeDetails}
       askDisabled={isRunning}
+      toast={toast}
       criteria={search.criteria}
       checking={rechecking}
       onUpdateCriteria={(patch) => {
@@ -599,6 +631,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
           : canLoadNext
           ? () => {
               advanceFromRef.current = detailIndex;
+              pageFromSheetRef.current = true;
               loadNextTrialSearchPage();
             }
           : undefined

@@ -64,15 +64,15 @@ export const CHAT_PADDING_X = "px-6 @[27rem]:px-8 @2xl:px-10";
 /**
  * Chat-side half of "Plan A" (the Trial-Panel header badge, in
  * TrialPanel.tsx, is the other half): a quiet, self-dismissing
- * acknowledgement of a Panel-sourced filter/sort/page change, rendered
+ * acknowledgement of a Panel-sourced filter/sort change, rendered
  * directly in the message column instead of only in the (possibly
  * collapsed, or off-screen on mobile) Panel header. Mirrors
  * TrialPanel.tsx's own `lastChangeEvent`-watching effect — see that
- * file's comment for why only Panel-sourced refine/page actions (never a
- * brand-new search or a Chat-sourced one) get this nudge.
+ * file's comment for why only Panel-sourced refine actions (never paging,
+ * a brand-new search or a Chat-sourced one) get this nudge.
  */
 /**
- * Plan A's chat-side half: a permanent (not fading) log of Panel-sourced * filter/sort/page changes, rendered as plain divider lines interleaved
+ * Plan A's chat-side half: a permanent (not fading) log of Panel-sourced * filter/sort changes, rendered as plain divider lines interleaved
  * into the chat column — one per `search.lastChangeEvent` (see
  * TrialSearchContext.tsx's `runSearch`). Deliberately NOT persisted into
  * the LangGraph thread (no LLM round-trip, no transcript entry — these
@@ -109,10 +109,9 @@ const TrialPanelChangeNotice: FC<{ messageCount: number }> = ({ messageCount }) 
     const event = search.lastChangeEvent;
     if (!event || event.id === lastShownChangeIdRef.current) return;
     lastShownChangeIdRef.current = event.id;
-    const message =
-      event.kind === "page"
-        ? `${search.pagination.total} trials shown`
-        : `Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`;
+    // Paging doesn't change the result set — nothing worth logging here.
+    if (event.kind === "page") return;
+    const message = `Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`;
     setEvents((prev) => [...prev, { id: event.id, message, messageCount }]);
   }, [search.id, search.lastChangeEvent, search.pagination.total, messageCount]);
   // Drop any event recorded against an older (smaller) message count —
