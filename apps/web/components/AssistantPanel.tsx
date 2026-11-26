@@ -1190,8 +1190,10 @@ function AssistantPanelBody({
             >
               {mobileSheet === "history" && (
                 <>
-                  <div className={`flex items-center justify-between mb-2 pt-6 shrink-0 ${HISTORY_PADDING_X}`}>
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  {/* Same header metrics as the Trials page (pt-4, 28px row, mb-3), so swiping between them doesn't jump; +1px
+                      stands in for the Trial card's top border, which this overlay sheet doesn't have. */}
+                  <div className={`flex items-center justify-between mb-3 pt-[calc(1rem+1px)] shrink-0 ${HISTORY_PADDING_X}`}>
+                    <span className="text-lg leading-7 font-semibold text-slate-900 dark:text-white">
                       Search History
                     </span>
                     <Tooltip label="Close search history">

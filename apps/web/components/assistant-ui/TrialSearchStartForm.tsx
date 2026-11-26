@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type FocusEvent, type KeyboardEvent } from "react";
 import { useAui } from "@assistant-ui/react";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchCriteria, TrialSearchSort } from "@/lib/types/trialSearch";
 import { US_STATES, toStateCode } from "@/lib/usLocations";
 import { readMatchProfile } from "@/lib/matchProfile";
 import { routedMessage } from "@/lib/agentRoute";
 import { criteriaToSearchArgs } from "./TrialSearchChatBridge";
+import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 
 /**
  * Inline "start a search" form shown in the Trial Panel's empty state —
@@ -61,10 +62,20 @@ const RADIUS_OPTIONS = [25, 50, 100, 200] as const;
 const LABEL_TEXT_CLS = "text-sm font-medium text-slate-700 dark:text-slate-200";
 const LABEL_ROW_CLS = "flex items-center justify-between h-6 mb-1.5";
 const LABEL_CLS = `${LABEL_ROW_CLS} ${LABEL_TEXT_CLS}`;
-const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
-const SELECT_CLS = FIELD_CLS.replace("px-4", "pl-3 pr-8");
+const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] leading-normal text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
+// Native arrow replaced by <Select>'s own chevron so its right inset matches the text inset.
+const SELECT_CLS = FIELD_CLS.replace("px-4", "appearance-none cursor-pointer pl-4 pr-10");
 
 // Fields that raise the on-screen keyboard (selects/checkboxes/sliders don't).
+function Select({ className, ...props }: ComponentPropsWithoutRef<"select">) {
+    return (
+        <div className="relative">
+            <select className={`${SELECT_CLS} ${className ?? ""}`} {...props} />
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" strokeWidth={2} />
+        </div>
+    );
+}
+
 const TYPING_FIELD_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea';
 // Must match the `typing` custom variant in globals.css.
 const PHONE_TYPING_QUERY = "(width < 48rem) and (pointer: coarse)";
@@ -272,8 +283,10 @@ export function TrialSearchStartForm({
         // call site, make sure its immediate parent has a definite height.
         <div ref={rootRef} onFocus={handleFocus} onBlur={handleBlur} onKeyDown={handleKeyDown} className="h-full flex flex-col">
             <div className="relative flex-1 min-h-0">
-                <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto sidebar-scrollbar px-2 pt-2 pb-2">
-                <div className="flex flex-col gap-5 pb-2">
+                <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto bar-scroll px-2 pt-2 pb-2">
+                {/* Rows below reflow on the form's own width (container queries), not the viewport's —
+                    the panel can be narrow on a wide screen (dual layout, resized chat). */}
+                <div className="@container flex flex-col gap-5 pb-2">
 
             <div>
                 <label className={LABEL_CLS}><span>Condition(s){requiredMark}</span></label>
@@ -308,7 +321,7 @@ export function TrialSearchStartForm({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-3 gap-y-5">
+            <div className="grid grid-cols-1 @[38rem]:grid-cols-2 gap-x-3 gap-y-5">
             <div>
                 <label className={LABEL_CLS}>Sex</label>
                 <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Sex">
@@ -379,8 +392,8 @@ export function TrialSearchStartForm({
                 ) : (
                     // Single row (min · slider · max) with the same border/padding
                     // as the exact input, so switching modes keeps the height.
-                    <div className="flex items-center gap-3 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-sm text-slate-800 dark:text-slate-100 tabular-nums">
-                        <span className="shrink-0 w-6 text-right">{minAge}</span>
+                    <div className="flex items-center gap-3 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] leading-normal text-slate-800 dark:text-slate-100 tabular-nums">
+                        <span className="shrink-0 w-7 text-right">{minAge}</span>
                         <div className="dual-range-slider flex-1">
                             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-slate-200 dark:bg-slate-700" />
                             <div
@@ -407,22 +420,22 @@ export function TrialSearchStartForm({
                                 aria-label="Maximum age"
                             />
                         </div>
-                        <span className="shrink-0 w-14">{maxAge >= AGE_MAX ? `${AGE_MAX}+` : maxAge} yrs</span>
+                        <span className="shrink-0 w-16">{maxAge >= AGE_MAX ? `${AGE_MAX}+` : maxAge} yrs</span>
                     </div>
                 )}
             </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5">
+            <div className="grid grid-cols-2 @[42rem]:grid-cols-4 gap-x-3 gap-y-5">
                 <div>
                     <label className={LABEL_CLS}>State</label>
-                    <select value={state} onChange={(e) => setState(e.target.value)} className={SELECT_CLS}>
+                    <Select value={state} onChange={(e) => setState(e.target.value)}>
                         <option value="">Any state</option>
                         {state && !stateEntry && <option value={state}>{state}</option>}
                         {US_STATES.map((s) => (
                             <option key={s.code} value={s.code}>{s.name}</option>
                         ))}
-                    </select>
+                    </Select>
                 </div>
                 <div>
                     <label className={LABEL_CLS}>City</label>
@@ -454,7 +467,7 @@ export function TrialSearchStartForm({
                 </div>
                 <div>
                     <label className={LABEL_CLS}>Radius</label>
-                    <select value={radius} onChange={(e) => setRadius(e.target.value)} className={SELECT_CLS}>
+                    <Select value={radius} onChange={(e) => setRadius(e.target.value)}>
                         <option value="">Any distance</option>
                         {radius && !RADIUS_OPTIONS.some((r) => String(r) === radius) && (
                             <option value={radius}>{radius} mi</option>
@@ -462,12 +475,12 @@ export function TrialSearchStartForm({
                         {RADIUS_OPTIONS.map((r) => (
                             <option key={r} value={String(r)}>{r} mi</option>
                         ))}
-                    </select>
+                    </Select>
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5">
-                <div className="col-span-2">
+            <div className="grid grid-cols-1 @[40rem]:grid-cols-2 gap-x-3 gap-y-5">
+                <div>
                     <label className={LABEL_CLS}>Recruitment status</label>
                     <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Recruitment status">
                         {RECRUITING_OPTIONS.map((opt) => {
@@ -494,22 +507,21 @@ export function TrialSearchStartForm({
                         })}
                     </div>
                 </div>
-                <div className="col-span-2">
+                <div>
                     <label className={LABEL_CLS}>Sort</label>
-                    <select
+                    <Select
                         value={sort}
                         onChange={(e) => setSort(e.target.value as TrialSearchSort)}
-                        className={SELECT_CLS}
                     >
                         <option value="relevance">Relevance</option>
                         <option value="distance">Distance</option>
-                    </select>
+                    </Select>
                 </div>
             </div>
 
             <div>
                 <label className={LABEL_CLS}>Intervention type</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
+                <div className="grid grid-cols-2 @[34rem]:grid-cols-3 gap-x-3 gap-y-2">
                     {INTERVENTION_TYPE_OPTIONS.map((opt) => {
                         const checked = interventionTypes.includes(opt.value);
                         return (
@@ -542,6 +554,9 @@ export function TrialSearchStartForm({
                     its own edges) to fully transparent. */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-white dark:from-[#181D26] to-transparent" />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
+                {/* Same bar indicator as the trials list. This box sits inside the shell's
+                    PANEL_PADDING_X (24px, 32px at xl), so shift it out to the same 4px from the card edge. */}
+                <BarScrollIndicator target={scrollRef} className="-right-5! xl:-right-7!" />
             </div>
 
             {/* Big CTA — sends the full filter content to Chat (as one natural-

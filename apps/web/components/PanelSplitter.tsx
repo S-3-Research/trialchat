@@ -295,8 +295,10 @@ export function PanelEdgeTab({
           onRestore();
         }
       }}
-      className={`absolute top-1/2 z-20 hidden lg:flex h-16 w-6 touch-none cursor-grab active:cursor-grabbing items-center ${
-        side === "right" ? "-right-3 justify-end" : "-left-3 justify-start"
+      // Same geometry as the mobile EdgeHandle: a 44px hit area whose 16px
+      // pill straddles the card edge (centered on it).
+      className={`absolute top-1/2 z-20 hidden lg:flex h-16 w-11 touch-none cursor-grab active:cursor-grabbing items-center ${
+        side === "right" ? "-right-4 justify-end pr-2" : "-left-4 justify-start pl-2"
       } group/tab outline-none`}
       style={{ transform: "translate(0px, -50%)" }}
     >
