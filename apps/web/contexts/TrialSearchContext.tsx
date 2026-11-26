@@ -41,7 +41,6 @@ import {
  */
 
 import { LatestThreadSaveQueue } from "@/lib/latestThreadSaveQueue";
-import { useTransientToast, type TransientToastState, type TransientToastVariant } from "@/hooks/useTransientToast";
 
 export type TrialPersistenceStatus = "idle" | "saving" | "saved" | "error";
 
@@ -121,18 +120,6 @@ type TrialSearchApi = {
       page?: number;
     }
   ) => void;
-  /**
-   * Shared short-lived confirmation pill shown next to the Trial Panel's
-   * title (see TrialPanelShell's `statusBadge` prop) — used for BOTH the
-   * "Filters updated" message (TrialPanel.tsx) and bookmark/unbookmark
-   * confirmations (BookmarkButton.tsx), so both land in the same spot
-   * instead of the bookmark one floating next to whichever card/button
-   * triggered it. One shared instance (not two independent toasts) means
-   * a bookmark toggle right after a filter change correctly replaces it
-   * rather than the two fighting over the same header slot.
-   */
-  panelToast: TransientToastState;
-  showPanelToast: (message: string, variant?: TransientToastVariant) => void;
 };
 
 const TrialSearchContext = createContext<TrialSearchApi | null>(null);
@@ -208,10 +195,6 @@ export function TrialSearchProvider({
   const userClosedPanelRef = useRef(false);
   const [persistenceStatus, setPersistenceStatus] =
     useState<TrialPersistenceStatus>("idle");
-
-  // Shared with BookmarkButton.tsx via `showPanelToast` — see `panelToast`'s
-  // doc comment on TrialSearchApi above.
-  const { toast: panelToast, show: showPanelToast } = useTransientToast();
 
   // Search history (spec section 17): snapshots of past *active* searches,
   // pushed only on true new-search transitions (never on refine/paginate/
@@ -607,8 +590,6 @@ export function TrialSearchProvider({
       markTrialAsked,
       clearAskedTrials,
       ingestChatToolResult,
-      panelToast,
-      showPanelToast,
     }),
     [
       search,
@@ -628,8 +609,6 @@ export function TrialSearchProvider({
       markTrialAsked,
       clearAskedTrials,
       ingestChatToolResult,
-      panelToast,
-      showPanelToast,
     ]
   );
 

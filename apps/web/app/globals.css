@@ -30,6 +30,17 @@
   }
 }
 
+/* Compact top chrome on the Chat page on short phone screens (portrait
+   phones, or any phone in landscape). Header.tsx marks the page with
+   `data-chat-route` and swaps the full header for a tap-to-expand strip. */
+@custom-variant chat-compact {
+  @media (pointer: coarse) and (width < 48rem) and (height < 56rem), (pointer: coarse) and (height < 32rem) {
+    html:has([data-chat-route]) & {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: light;
   --background: oklch(1 0 0);
@@ -486,6 +497,36 @@ body {
 .animate-trial-menu-pop-in {
   transform-origin: bottom right;
   animation: trial-menu-pop-in 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* Compact Chat header handle (Header.tsx): two soft nudges, once per tab
+   session, hinting that the hidden navigation pulls down. */
+@keyframes nav-handle-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+@utility animate-nav-handle-hint {
+  animation: nav-handle-hint 600ms cubic-bezier(0.45, 0, 0.55, 1) 400ms 2;
+}
+
+/* Mobile edge handles (AssistantPanel.tsx): same nudge, sideways (inward). */
+@keyframes edge-handle-hint {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
+}
+
+@utility animate-edge-handle-hint {
+  animation: edge-handle-hint 600ms cubic-bezier(0.45, 0, 0.55, 1) 600ms 2;
+}
+
+@keyframes edge-handle-hint-left {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
+}
+
+@utility animate-edge-handle-hint-left {
+  animation: edge-handle-hint-left 600ms cubic-bezier(0.45, 0, 0.55, 1) 600ms 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

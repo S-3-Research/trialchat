@@ -8,6 +8,7 @@ import { PageShell, PageHeader, FloatingLayer, FloatingBar, btn, btnPrimary, btn
 import { useBookmarks } from "@/hooks/useBookmarks";
 import { TrialCard, TrialCardSkeleton } from "@/components/assistant-ui/TrialCard";
 import { createScopedThread } from "@/lib/createScopedThread";
+import { ToastScope, ToastSlot, useCurrentToast, notify } from "@/components/ui/Toast";
 import type { TrialBookmark } from "@/lib/bookmarks";
 
 const UNDO_MS = 5000;
@@ -42,7 +43,6 @@ export default function BookmarksPage() {
   const [sort, setSort] = useState("newest");
   const [busy, setBusy] = useState<string>();
   const [actionError, setActionError] = useState<string>();
-  const [removed, setRemoved] = useState<TrialBookmark>();
 
   const idsKey = JSON.stringify(bookmarks.map((b) => b.trialId));
   useEffect(() => {
@@ -50,11 +50,6 @@ export default function BookmarksPage() {
     setSelected((prev) => prev.filter((id) => ids.includes(id)));
   }, [idsKey]);
 
-  useEffect(() => {
-    if (!removed) return;
-    const t = setTimeout(() => setRemoved(undefined), UNDO_MS);
-    return () => clearTimeout(t);
-  }, [removed]);
 
   // "/" focuses search, Escape clears it.
   useEffect(() => {
@@ -82,14 +77,14 @@ export default function BookmarksPage() {
 
   const remove = (bookmark: TrialBookmark) => {
     withViewTransition(() => setBookmarked(bookmark.trialId, false));
-    setRemoved(bookmark);
+    notify(`Removed “${bookmark.trial?.title ?? bookmark.trialId}”`, {
+      variant: "info",
+      scope: "bookmarks",
+      duration: UNDO_MS,
+      action: { label: "Undo", onClick: () => withViewTransition(() => restoreBookmark(bookmark)) },
+    });
   };
-  const undo = () => {
-    if (!removed) return;
-    const bookmark = removed;
-    setRemoved(undefined);
-    withViewTransition(() => restoreBookmark(bookmark));
-  };
+  const toastShown = useCurrentToast()?.scope === "bookmarks";
 
   const filtered = !!query || status !== "all";
   const visible = bookmarks.filter((b) => {
@@ -102,7 +97,7 @@ export default function BookmarksPage() {
   const clearFilters = () => { setQuery(""); setStatus("all"); };
   const spinner = (key: string) => busy === key && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />;
 
-  return <PageShell className={selectedIds.length || removed ? "pb-24" : ""}>
+  return <ToastScope name="bookmarks"><PageShell className={selectedIds.length || toastShown ? "pb-24" : ""}>
     <PageHeader title="Bookmarked Trials" back={{ href: "/chat", label: "Back to chat" }}
       description={ready ? `${plural(bookmarks.length, "saved trial")}${bookmarks.length ? " · Select trials to compare, or chat about all of them." : ""}` : "\u00a0"} />
 
@@ -170,10 +165,7 @@ export default function BookmarksPage() {
     </>}
 
     <FloatingLayer>
-      {removed && <div role="status" className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-slate-900 dark:bg-slate-100 px-4 py-2.5 text-sm text-white dark:text-slate-900 shadow-lg transition-[opacity,transform] duration-200 ease-out starting:opacity-0 starting:translate-y-2">
-        <span className="truncate">Removed “{removed.trial?.title ?? removed.trialId}”</span>
-        <button onClick={undo} className="shrink-0 font-semibold text-blue-300 dark:text-blue-600 hover:underline active:scale-[0.97] transition-transform">Undo</button>
-      </div>}
+      <ToastSlot />
       {!!selectedIds.length && <FloatingBar label="Selection actions">
         <span className="text-sm font-medium tabular-nums whitespace-nowrap">{selectedIds.length} selected</span>
         <button onClick={() => setSelected([])} className={`${btn} h-9 px-3 text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800`}>Clear</button>
@@ -182,5 +174,5 @@ export default function BookmarksPage() {
         </button>
       </FloatingBar>}
     </FloatingLayer>
-  </PageShell>;
+  </PageShell></ToastScope>;
 }

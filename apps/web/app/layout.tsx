@@ -5,6 +5,7 @@ import { FontSizeProvider } from "@/contexts/FontSizeContext";
 import { VoiceInputModeProvider } from "@/contexts/VoiceInputModeContext";
 import { ColorSchemeProvider } from "@/contexts/ColorSchemeContext";
 import { ThemeScript } from "@/components/ThemeScript";
+import { GlobalToastLayer } from "@/components/ui/Toast";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,7 @@ export default function RootLayout({
             <FontSizeProvider>
               <VoiceInputModeProvider>
                 {children}
+                <GlobalToastLayer />
               </VoiceInputModeProvider>
             </FontSizeProvider>
           </ColorSchemeProvider>

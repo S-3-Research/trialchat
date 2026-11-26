@@ -7,9 +7,9 @@ import {
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
-import { TransientBadge } from "@/components/ui/TransientBadge";
-import type { TransientToastState } from "@/hooks/useTransientToast";
 import { ScrollRow } from "@/components/ui/ScrollRow";
+import { ToastScope, ToastSlot } from "@/components/ui/Toast";
+import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
 import { PANEL_PADDING_X } from "./TrialPanelShell";
@@ -246,14 +246,34 @@ function YourSituation({ t, criteria, onUpdate, checking }: {
   );
 }
 
-/** Everything below the sheet's header; keyed by trial id so its toggles reset per trial. */
-function DetailsBody({ t, criteria, onUpdateCriteria, checking }: {
+/**
+ * Everything below the sheet's top bar, title block included — it scrolls
+ * away with the content so short (mobile portrait) viewports aren't eaten
+ * by a fixed multi-line title. Reports when the title has scrolled out so
+ * the top bar can show a one-line copy instead. Keyed by trial id so its
+ * toggles reset per trial.
+ */
+function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange }: {
   t: Trial;
   criteria?: TrialSearchCriteria;
   onUpdateCriteria?: (patch: Partial<TrialSearchCriteria>) => void;
   checking?: boolean;
+  onTitleHiddenChange: (hidden: boolean) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const root = bodyRef.current;
+    const title = titleRef.current;
+    if (!root || !title) return;
+    const observer = new IntersectionObserver(([entry]) => onTitleHiddenChange(!entry.isIntersecting), { root });
+    observer.observe(title);
+    return () => {
+      observer.disconnect();
+      onTitleHiddenChange(false);
+    };
+  }, [onTitleHiddenChange]);
+  const isRecruiting = t.recruitment_status?.toLowerCase() === "recruiting";
   const match = summarizeMatch(t);
   const [matchOpen, setMatchOpen] = useState(match.unmet.length > 0);
   const [allLocations, setAllLocations] = useState(false);
@@ -283,8 +303,26 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking }: {
 
   return (
     <div className="relative flex-1 min-h-0">
-      <div ref={bodyRef} className={`@container absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} py-6`}>
+      <div ref={bodyRef} className={`@container absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} pt-2 pb-6 md:pt-6`}>
         <div className={`${COLUMN} text-[0.9375rem] leading-relaxed text-slate-700 dark:text-slate-300`}>
+          <div className="mb-6">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isRecruiting ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
+              <span className="text-[0.8125rem] font-semibold text-slate-700 dark:text-slate-300">
+                {t.recruitment_status ? abbreviateStatus(t.recruitment_status) : "Status unknown"}
+              </span>
+              {phase && (
+                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
+                  {toTitleCase(abbreviatePhase(phase))}
+                </span>
+              )}
+              {t.id && <span className="text-xs font-mono text-slate-400 dark:text-slate-500">{t.id}</span>}
+            </div>
+            <h2 ref={titleRef} className="text-xl font-bold leading-snug text-slate-900 dark:text-white">{t.title ?? "Untitled trial"}</h2>
+            {t.conditions?.length ? (
+              <p className="mt-1.5 text-[0.9375rem] text-slate-500 dark:text-slate-400">{t.conditions.join(", ")}</p>
+            ) : null}
+          </div>
           {tiles.length > 0 && (
             <dl className="grid grid-cols-2 @2xl:grid-cols-4 gap-3 mb-6">
               {tiles.map(([label, value, sub]) => (
@@ -537,7 +575,6 @@ export function TrialDetailsSheet({
   sourceSearchId,
   backLabel = "Back to results",
   showBookmark = true,
-  toast,
 }: {
   trial: Trial | undefined;
   open: boolean;
@@ -563,8 +600,6 @@ export function TrialDetailsSheet({
   backLabel?: string;
   /** False for bookmark snapshots, which must never mutate live bookmarks. */
   showBookmark?: boolean;
-  /** The Trial Panel's header toast; the sheet covers that header, so it shows it here instead. */
-  toast?: TransientToastState;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   // Keep rendering the last trial while the sheet slides out.
@@ -602,37 +637,53 @@ export function TrialDetailsSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose, onPrev, onNext]);
 
-  const phase = t?.phases?.[0];
-  const isRecruiting = t?.recruitment_status?.toLowerCase() === "recruiting";
+  const [titleHidden, setTitleHidden] = useState(false);
+  // Narrow sheets: "Back to results" → "Results" (same "‹ Page" form as Chat's "‹ Trials").
+  const shortBackLabel = backLabel.replace(/^back to\s+/i, "").replace(/^./, (c) => c.toUpperCase());
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSwipeToDismiss(sheetRef, open, onClose, { direction: "right" });
   return (
     <div
+      ref={sheetRef}
       role="dialog"
       aria-label={t?.title ? `Trial details: ${t.title}` : "Trial details"}
       // `inert` while closed: the parked sheet keeps its content (for the
       // slide-out) but must not be focusable or announced.
       inert={!open}
+      // Owns horizontal swipes while open (back); see useSwipeToReveal.
+      data-swipe-ignore={open || undefined}
       className={`absolute inset-0 z-20 flex flex-col bg-white dark:bg-[#181D26] transition-[translate] duration-200 ease-out motion-reduce:transition-none ${
         open ? "translate-x-0" : "translate-x-full"
       }`}
     >
       {t && (
-        <>
-          <div className={`shrink-0 ${PANEL_PADDING_X} pt-[22px] pb-5 border-b border-slate-200/70 dark:border-slate-700/60`}>
-            <div className={COLUMN}>
-              <div className="flex items-center justify-between gap-3 mb-3">
+        <ToastScope name="details">
+          {/* One-line bar; the full title block scrolls with the body. */}
+          <div className={`@container shrink-0 ${PANEL_PADDING_X} pt-3.5 lg:pt-[22px] pb-3 border-b transition-colors duration-150 ${
+            titleHidden ? "border-slate-200/70 dark:border-slate-700/60" : "border-transparent"
+          }`}>
+            <div className={`${COLUMN} flex items-center gap-3`}>
                 <button
                   ref={backRef}
                   type="button"
                   onClick={onClose}
-                  className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  aria-label={backLabel}
+                  className="-ml-2 shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4" strokeWidth={2} />
-                  {backLabel}
+                  <span className="@md:hidden">{shortBackLabel}</span>
+                  <span className="hidden @md:inline">{backLabel}</span>
                 </button>
-                <div className="flex min-w-0 items-center gap-2">
-                {toast && <TransientBadge toast={toast} />}
+                <p
+                  aria-hidden
+                  className={`min-w-0 flex-1 truncate text-lg leading-7 font-semibold text-slate-900 dark:text-white transition-opacity duration-150 motion-reduce:transition-none ${
+                    titleHidden ? "opacity-100" : "opacity-0"
+                  }`}
+                >
+                  {t.title ?? "Untitled trial"}
+                </p>
                 {pos && pos.total > 1 && (
-                  <div className="-mr-1.5 flex items-center gap-0.5">
+                  <div className="-mr-1.5 shrink-0 flex items-center gap-0.5">
                     <button type="button" className={NAV_BTN} onClick={onPrev} disabled={!onPrev} aria-label="Previous trial" title="Previous trial (←)">
                       <ChevronLeft className="w-4 h-4" strokeWidth={2} />
                     </button>
@@ -644,28 +695,17 @@ export function TrialDetailsSheet({
                     </button>
                   </div>
                 )}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className={`w-2 h-2 rounded-full shrink-0 ${isRecruiting ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
-                <span className="text-[0.8125rem] font-semibold text-slate-700 dark:text-slate-300">
-                  {t.recruitment_status ? abbreviateStatus(t.recruitment_status) : "Status unknown"}
-                </span>
-                {phase && (
-                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
-                    {toTitleCase(abbreviatePhase(phase))}
-                  </span>
-                )}
-                {t.id && <span className="text-xs font-mono text-slate-400 dark:text-slate-500">{t.id}</span>}
-              </div>
-              <h2 className="text-xl font-bold leading-snug text-slate-900 dark:text-white">{t.title ?? "Untitled trial"}</h2>
-              {t.conditions?.length ? (
-                <p className="mt-1.5 text-[0.9375rem] text-slate-500 dark:text-slate-400">{t.conditions.join(", ")}</p>
-              ) : null}
             </div>
           </div>
 
-          <DetailsBody key={t.id ?? t.title} t={t} criteria={criteria} onUpdateCriteria={onUpdateCriteria} checking={checking} />
+          <DetailsBody key={t.id ?? t.title} t={t} criteria={criteria} onUpdateCriteria={onUpdateCriteria} checking={checking} onTitleHiddenChange={setTitleHidden} />
+
+          {/* Toasts float just above the ask box, centered on the sheet. */}
+          <div className="relative z-10 h-0 shrink-0">
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
+              <ToastSlot active={open} />
+            </div>
+          </div>
 
           <div className={`shrink-0 ${PANEL_PADDING_X} pt-3 pb-6 border-t border-slate-200/70 dark:border-slate-700/60`}>
             <AskBox
@@ -694,7 +734,7 @@ export function TrialDetailsSheet({
               }
             />
           </div>
-        </>
+        </ToastScope>
       )}
     </div>
   );

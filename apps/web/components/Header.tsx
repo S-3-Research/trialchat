@@ -1,13 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bookmark, CircleHelp, Home, Menu, Moon, Settings, Sun, UserRound } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Bookmark, ChevronDown, CircleHelp, Home, Menu, Moon, Settings, Sun, UserRound } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ModeBadges } from "@/components/ModeBanner";
+import { useModeBanners } from "@/lib/modeBanners";
+import { HANDLE_IDLE_CLS } from "@/components/ui/handleStyles";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", Icon: Home },
@@ -15,6 +18,10 @@ const NAV_ITEMS = [
   { href: "/bookmarks", label: "Bookmarks", Icon: Bookmark },
   { href: "/settings", label: "Settings", Icon: Settings },
 ] as const;
+
+/** Downward drag (px) on the compact header handle that opens the navigation. */
+const PULL_TO_EXPAND_PX = 16;
+const HANDLE_HINT_KEY = "compactNavHint:shown";
 
 export default function Header() {
   const [showSignInNotice, setShowSignInNotice] = useState(false);
@@ -25,9 +32,77 @@ export default function Header() {
     setPreference(preference === "dark" ? "light" : "dark");
   };
 
+  // Chat on short phone screens (`chat-compact:` in globals.css): the header
+  // collapses to a chevron handle; tapping it or pulling it down drops the
+  // full header in as an overlay (content underneath never moves). Closes on
+  // scrim tap, Escape or navigation. An active mode (test/clinician) shows
+  // as a dot on the handle; its badge lives in the expanded header.
+  const pathname = usePathname();
+  const isChat = pathname?.startsWith("/chat") ?? false;
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => setExpanded(false), [pathname]);
+  const dragStartY = useRef<number | null>(null);
+  const modeActive = Object.values(useModeBanners()).some((m) => m.active);
+  const [hintHandle, setHintHandle] = useState(false);
+  useEffect(() => {
+    if (!isChat) return;
+    try {
+      if (sessionStorage.getItem(HANDLE_HINT_KEY)) return;
+      sessionStorage.setItem(HANDLE_HINT_KEY, "1");
+    } catch {}
+    setHintHandle(true);
+  }, [isChat]);
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
   return (
     <>
-    <header className="typing:hidden flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out">
+    {isChat && (
+      // Visually a small tab (just a chevron; same part as the side edge
+      // handles, turned sideways) straddling the card's top edge, but the
+      // button's hit area spans the full width and 44px of height,
+      // overlapping the margins around it so it doesn't cost layout space.
+      <div className="hidden chat-compact:flex typing:hidden relative z-[45] h-4 flex-none justify-center">
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          onPointerDown={(e) => {
+            dragStartY.current = e.clientY;
+          }}
+          onPointerMove={(e) => {
+            if (dragStartY.current !== null && e.clientY - dragStartY.current > PULL_TO_EXPAND_PX) {
+              dragStartY.current = null;
+              setExpanded(true);
+            }
+          }}
+          onPointerUp={() => (dragStartY.current = null)}
+          onPointerCancel={() => (dragStartY.current = null)}
+          aria-expanded={expanded}
+          aria-label="Show navigation"
+          className="-my-3.5 flex h-11 w-full touch-none items-center justify-center"
+        >
+          <span className={`relative flex h-4 w-10 translate-y-2 items-center justify-center rounded-full shadow-sm shadow-slate-900/15 ${HANDLE_IDLE_CLS} ${hintHandle ? "motion-safe:animate-nav-handle-hint" : ""}`}>
+            <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
+            {modeActive && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />}
+          </span>
+        </button>
+      </div>
+    )}
+    {isChat && expanded && (
+      <div aria-hidden className="hidden chat-compact:block fixed inset-0 z-[55] bg-slate-900/20 animate-in fade-in-0 duration-200" onClick={() => setExpanded(false)} />
+    )}
+    <header
+      data-chat-route={isChat || undefined}
+      className={`typing:hidden flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out ${
+        !isChat ? "" : expanded
+          ? "chat-compact:fixed chat-compact:inset-x-0 chat-compact:top-0 chat-compact:z-[56] chat-compact:rounded-b-3xl chat-compact:border-b chat-compact:border-slate-200/80 chat-compact:dark:border-white/10 chat-compact:bg-slate-50/95 chat-compact:dark:bg-slate-950/95 chat-compact:backdrop-blur chat-compact:shadow-xl chat-compact:shadow-slate-900/10 chat-compact:animate-in chat-compact:fade-in-0 chat-compact:slide-in-from-top-4 chat-compact:duration-200"
+          : "chat-compact:hidden"
+      }`}
+    >
       {/* Left: Logo Area */}
       <div className="flex items-center gap-3">
         <Link href="/" className="flex items-center gap-3 group">

@@ -3,9 +3,10 @@
 import type { ThreadContextScope } from "@/lib/bookmarks";
 import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPanel";
 import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
-import { PanelRight, PanelRightClose, Maximize2, Minimize2, MessageSquareText } from "lucide-react";
+import { PanelRight, PanelRightClose, Maximize2, Minimize2, MessageSquareText, ChevronLeft, ChevronRight } from "lucide-react";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AssistantRuntimeProvider, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import {
   unstable_createLangGraphStream,
@@ -29,6 +30,8 @@ import type { MatchProfile } from "@/components/MatchProfileModal";
 import { matchProfileToSearchArgs } from "@/lib/matchProfile";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
+import { useSwipeToDismiss, useSwipeToReveal, type SwipeReveal } from "@/hooks/useSwipeToDismiss";
+import { HANDLE_ACTIVE_CLS, HANDLE_IDLE_CLS } from "@/components/ui/handleStyles";
 import { CHAT_PADDING_X } from "@/components/assistant-ui/thread";
 
 // Chat column title: same size as the Trial Panel's heading, but muted and
@@ -73,6 +76,12 @@ import {
  */
 const CHAT_PANEL_WIDTH_PERCENT = 36;
 const CHAT_PANEL_MOBILE_WIDTH = "100%";
+const EDGE_HINT_KEY = "chatEdgeHint:shown";
+const CHAT_BACK_HINT_KEY = "chatBackHint:shown";
+/** Delay + 2 × duration of `animate-edge-handle-hint` (globals.css). */
+const EDGE_HINT_MS = 1800;
+/** Matches the sheets' `duration-200` exit animation. */
+const SHEET_EXIT_MS = 200;
 
 /**
  * Shared visual shell for the two independent cards that make up the
@@ -567,20 +576,129 @@ function AssistantPanelBody({
   // layoutMode/historyOpen — mobile has no dual/fullscreen concept, just
   // the persistent Trial Panel plus two independent left/right sheets).
   const [mobileSheet, setMobileSheet] = useState<"history" | "chat" | null>(null);
+  // Mobile swipe model, left to right: Search History | Trials | Chat.
+  // On the Trial Panel, dragging right pulls the history drawer in from the
+  // left and dragging left pulls Chat in from the right (both track the
+  // finger); each sheet is dragged back toward its own edge to close. An
+  // open details sheet keeps its own right-swipe (back) and is excluded.
+  // The buttons keep working; button-opened sheets slide in via CSS, while
+  // drag-opened ones skip that entrance (the finger already did it).
+  const swipeStageRef = useRef<HTMLDivElement>(null);
+  const historyDrawerRef = useRef<HTMLDivElement>(null);
+  const historyScrimRef = useRef<HTMLDivElement>(null);
+  const chatSheetRef = useRef<HTMLDivElement>(null);
+  const [sheetOpenedByDrag, setSheetOpenedByDrag] = useState(false);
+  useEffect(() => {
+    if (!mobileSheet) setSheetOpenedByDrag(false);
+  }, [mobileSheet]);
+  const mobileSheetRef = useRef(mobileSheet);
+  useEffect(() => {
+    mobileSheetRef.current = mobileSheet;
+  }, [mobileSheet]);
+  const closeMobileSheet = useCallback(() => setMobileSheet(null), []);
+  // Button/scrim/programmatic closes slide the sheet out (mirror of how it
+  // came in) before unmounting; swipe closes already did that themselves.
+  const [sheetClosing, setSheetClosing] = useState(false);
+  const sheetCloseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dismissMobileSheet = useCallback(() => {
+    clearTimeout(sheetCloseTimer.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setMobileSheet(null);
+    setSheetClosing(true);
+    sheetCloseTimer.current = setTimeout(() => setMobileSheet(null), SHEET_EXIT_MS);
+  }, []);
+  useEffect(() => {
+    if (!mobileSheet) setSheetClosing(false);
+  }, [mobileSheet]);
+  // Chat activity while its mobile sheet is closed: "running" while a reply
+  // streams, "unread" once it finished unseen; cleared on opening Chat or
+  // switching threads. Drives the right edge handle + the header button dot.
+  const chatRunning = useAuiState((s) => s.thread.isRunning);
+  const chatInView = mobileSheet === "chat" && !sheetClosing;
+  const [chatUnread, setChatUnread] = useState(false);
+  const wasChatRunningRef = useRef(chatRunning);
+  useEffect(() => {
+    const finished = wasChatRunningRef.current && !chatRunning;
+    wasChatRunningRef.current = chatRunning;
+    if (isMobile && finished && !chatInView) setChatUnread(true);
+  }, [chatRunning, chatInView, isMobile]);
+  useEffect(() => {
+    if (chatInView) setChatUnread(false);
+  }, [chatInView]);
+  useEffect(() => {
+    setChatUnread(false);
+  }, [activeThreadKey]);
+  const chatActivity: ChatActivity = !isMobile || chatInView ? null : chatRunning ? "running" : chatUnread ? "unread" : null;
+  const openMobileSheet = useCallback((sheet: "history" | "chat") => {
+    clearTimeout(sheetCloseTimer.current);
+    setSheetClosing(false);
+    setMobileSheet(sheet);
+  }, []);
+  useEffect(() => () => clearTimeout(sheetCloseTimer.current), []);
+  useSwipeToDismiss(historyDrawerRef, isMobile && mobileSheet === "history", closeMobileSheet, {
+    direction: "left",
+    waitForExit: true,
+    fadeRef: historyScrimRef,
+  });
+  useSwipeToDismiss(chatSheetRef, isMobile && mobileSheet === "chat", closeMobileSheet, {
+    direction: "right",
+    waitForExit: true,
+  });
+  const swipeReveal = useMemo(() => {
+    const openByDrag = (sheet: "history" | "chat") => () =>
+      flushSync(() => {
+        setSheetOpenedByDrag(true);
+        setMobileSheet(sheet);
+      });
+    const fromLeft: SwipeReveal = { open: openByDrag("history"), cancel: () => setMobileSheet(null), target: historyDrawerRef, fadeRef: historyScrimRef };
+    const fromRight: SwipeReveal = { open: openByDrag("chat"), cancel: () => setMobileSheet(null), target: chatSheetRef };
+    return { fromLeft, fromRight, canStart: () => mobileSheetRef.current === null };
+  }, []);
+  useSwipeToReveal(swipeStageRef, isMobile, swipeReveal);
+  const [edgeHint, setEdgeHint] = useState(false);
+  useEffect(() => {
+    if (!isMobile) return;
+    try {
+      if (sessionStorage.getItem(EDGE_HINT_KEY)) return;
+      sessionStorage.setItem(EDGE_HINT_KEY, "1");
+    } catch {}
+    setEdgeHint(true);
+  }, [isMobile]);
+  // First Chat open of the session nudges its back handle once.
+  const [chatBackHint, setChatBackHint] = useState(false);
+  useEffect(() => {
+    if (!isMobile || !chatInView) return;
+    try {
+      if (sessionStorage.getItem(CHAT_BACK_HINT_KEY)) return;
+      sessionStorage.setItem(CHAT_BACK_HINT_KEY, "1");
+    } catch {}
+    setChatBackHint(true);
+  }, [isMobile, chatInView]);
+  useEffect(() => {
+    if (!chatBackHint) return;
+    const t = setTimeout(() => setChatBackHint(false), EDGE_HINT_MS);
+    return () => clearTimeout(t);
+  }, [chatBackHint]);
+  // Drop the class once it has played, so a later class change (e.g. the
+  // Chat activity pulse ending) can't replay the nudge.
+  useEffect(() => {
+    if (!edgeHint) return;
+    const t = setTimeout(() => setEdgeHint(false), EDGE_HINT_MS);
+    return () => clearTimeout(t);
+  }, [edgeHint]);
 
   // Opens Chat for the user without caring whether we're on mobile or
   // which desktop layoutMode we're currently in — used wherever the app
   // itself (not a manual header click) needs to surface Chat, e.g. after
   // composing a Match/Clinician message, or a trial card's "Ask" action.
   const openChatForRun = () => {
-    if (isMobile) setMobileSheet("chat");
+    if (isMobile) openMobileSheet("chat");
     else if (isTrialFullscreen) setLayoutMode("dual");
   };
   // Inverse: returns to whichever state leaves Chat not the sole focus,
   // without forcibly closing it if it's already just part of the default
   // dual layout.
   const closeChatToDefault = () => {
-    if (isMobile) setMobileSheet((current) => (current === "chat" ? null : current));
+    if (isMobile && mobileSheet === "chat") dismissMobileSheet();
     else if (isChatFullscreen) setLayoutMode("dual");
   };
 
@@ -649,14 +767,14 @@ function AssistantPanelBody({
       if (isClinician) setShowClinicianModal(true);
       else setShowMatchModal(true);
     } else if (url.searchParams.get("open_chat") === "1" && !scope) {
-      if (isMobile) setMobileSheet("chat");
+      if (isMobile) openMobileSheet("chat");
       else setLayoutMode("chat-full");
     }
     url.searchParams.delete("open_match");
     url.searchParams.delete("open_chat");
     url.searchParams.delete("skip_intake");
     window.history.replaceState(window.history.state, "", url);
-  }, [loading, scope, isClinician, isMobile, openPanel]);
+  }, [loading, scope, isClinician, isMobile, openPanel, openMobileSheet]);
 
   // Trial Panel content: this is now the persistent MAIN surface (not a
   // collapsible docked column), so it's rendered in-flow for both desktop
@@ -683,11 +801,12 @@ function AssistantPanelBody({
               historyOpen={isMobile ? mobileSheet === "history" : historyOpen}
               onToggleHistory={() =>
                 isMobile
-                  ? setMobileSheet((v) => (v === "history" ? null : "history"))
+                  ? mobileSheet === "history" ? dismissMobileSheet() : openMobileSheet("history")
                   : setHistoryOpen((v) => !v)
               }
               chatOpen={mobileSheet === "chat"}
-              onToggleChat={() => setMobileSheet((v) => (v === "chat" ? null : "chat"))}
+              onToggleChat={() => (mobileSheet === "chat" ? dismissMobileSheet() : openMobileSheet("chat"))}
+              chatActivity={chatActivity}
             />
           }
         />
@@ -705,7 +824,7 @@ function AssistantPanelBody({
          * fullscreen toggle is rendered by TrialPanelShell itself via
          * `onToggleFullscreen`/`isFullscreen`.
          */}
-      <div className="relative flex-1 min-w-0 h-full">
+      <div ref={swipeStageRef} className="group/stage relative flex-1 min-w-0 h-full">
         {(() => {
           // Trial Panel card. Positioned absolutely (rather than a flex
           // child) so its width and its visibility-driven slide/fade can
@@ -800,11 +919,12 @@ function AssistantPanelBody({
                           historyOpen={isMobile ? mobileSheet === "history" : historyOpen}
                           onToggleHistory={() =>
                             isMobile
-                              ? setMobileSheet((v) => (v === "history" ? null : "history"))
+                              ? mobileSheet === "history" ? dismissMobileSheet() : openMobileSheet("history")
                               : setHistoryOpen((v) => !v)
                           }
                           chatOpen={mobileSheet === "chat"}
-                          onToggleChat={() => setMobileSheet((v) => (v === "chat" ? null : "chat"))}
+                          onToggleChat={() => (mobileSheet === "chat" ? dismissMobileSheet() : openMobileSheet("chat"))}
+              chatActivity={chatActivity}
                         />
                       }
                     />
@@ -961,25 +1081,52 @@ function AssistantPanelBody({
             <div className="flex-1 bg-black/20" onClick={() => setHistoryOpen(false)} />
           </div>
         )}
+
+        {/* Edge handles for the swipe model (History | Trials | Chat): same
+         * chevron-pill language as the compact header handle. Tap or swipe
+         * toward the middle to open. The Chat one turns blue while a reply
+         * streams (pulsing) or sits unread. Hidden while a details sheet
+         * (`data-swipe-ignore`) covers the list, where swiping means "back". */}
+        {isMobile && !mobileSheet && (
+          <>
+            <EdgeHandle side="left" hint={edgeHint} onClick={() => openMobileSheet("history")} />
+            <EdgeHandle side="right" hint={edgeHint} activity={chatActivity} onClick={() => openMobileSheet("chat")} />
+          </>
+        )}
       </div>
+
 
         {/* Mobile: a single overlay sheet shared by Search History and
          * Chat (same mutex as desktop — only one can be the active value
          * of `mobileSheet`). Clipped to the panel card's radius so the
          * scrim and the full-width Chat sheet keep its rounded corners. */}
         {isMobile && mobileSheet && (
-          <div className="absolute inset-0 z-30 flex justify-end rounded-[32px] overflow-hidden">
+          <div className={`absolute inset-0 z-30 flex rounded-[32px] overflow-hidden ${mobileSheet === "history" ? "flex-row-reverse" : "justify-end"} ${sheetClosing ? "pointer-events-none" : ""}`}>
             <div
-              className="flex-1 bg-black/30"
-              onClick={() => setMobileSheet(null)}
+              ref={mobileSheet === "history" ? historyScrimRef : undefined}
+              className={`flex-1 bg-black/30 ${
+                sheetClosing
+                  ? "animate-out fade-out-0 fill-mode-forwards duration-200"
+                  : mobileSheet === "history" && !sheetOpenedByDrag
+                  ? "animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+                  : ""
+              }`}
+              onClick={dismissMobileSheet}
             />
             <div
+              ref={mobileSheet === "history" ? historyDrawerRef : chatSheetRef}
               className={`relative h-full flex flex-col ${
                 mobileSheet === "history"
-                  ? "bg-white dark:bg-[#181D26] border-l border-slate-200/70 dark:border-slate-700/60"
+                  ? "bg-white dark:bg-[#181D26] border-r border-slate-200/70 dark:border-slate-700/60"
                   : PANEL_CARD_CLASS
+              } ${
+                sheetClosing
+                  ? `animate-out fill-mode-forwards duration-200 ${mobileSheet === "history" ? "slide-out-to-left" : "slide-out-to-right"}`
+                  : sheetOpenedByDrag
+                  ? ""
+                  : `animate-in duration-200 motion-reduce:animate-none ${mobileSheet === "history" ? "slide-in-from-left" : "slide-in-from-right"}`
               }`}
-              style={{ width: mobileSheet === "history" ? "min(80%, 20rem)" : CHAT_PANEL_MOBILE_WIDTH }}
+              style={{ width: mobileSheet === "history" ? "min(85%, 22rem)" : CHAT_PANEL_MOBILE_WIDTH }}
             >
               {mobileSheet === "history" && (
                 <>
@@ -989,7 +1136,7 @@ function AssistantPanelBody({
                     </span>
                     <Tooltip label="Close search history">
                       <button
-                        onClick={() => setMobileSheet(null)}
+                        onClick={dismissMobileSheet}
                         aria-label="Close search history"
                         className="p-1.5 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
@@ -1003,7 +1150,7 @@ function AssistantPanelBody({
                     onClick={(e) => {
                       // Auto-close the sheet after picking/creating a thread.
                       if ((e.target as HTMLElement).closest("button")) {
-                        setMobileSheet(null);
+                        dismissMobileSheet();
                       }
                     }}
                   >
@@ -1013,17 +1160,17 @@ function AssistantPanelBody({
               )}
               {mobileSheet === "chat" && (
                 <div role="region" aria-label="Ask TrialChat" className="@container relative flex flex-1 min-h-0 flex-col">
-                  <div className={`flex items-center justify-between gap-3 pt-6 shrink-0 ${scope ? "mb-2" : ""} ${CHAT_PADDING_X}`}>
+                  <div className={`flex items-center justify-between gap-3 pt-4 shrink-0 ${scope ? "mb-2" : ""} ${CHAT_PADDING_X}`}>
                     <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
-                    <Tooltip label="Close chat">
-                      <button
-                        onClick={() => setMobileSheet(null)}
-                        aria-label="Close chat"
-                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        <X className="w-4 h-4" strokeWidth={2} />
-                      </button>
-                    </Tooltip>
+                    {/* Chat is the page to the right of Trials here, so "back" (same direction as the right-swipe) rather than a close X. */}
+                    <button
+                      onClick={dismissMobileSheet}
+                      aria-label="Back to trials"
+                      className="-mr-2 inline-flex h-7 items-center gap-1 rounded-lg pl-1 pr-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" strokeWidth={2.25} />
+                      Trials
+                    </button>
                   </div>
                   {scope && <ThreadScopeHeader key={activeThreadKey} scope={scope} onViewTrials={openPanel} />}
                   {loading ? <p role="status" className="m-auto text-sm text-slate-500">Loading conversation…</p> : hydrationError ? <div role="alert" className="m-auto p-6 text-sm text-red-600">{hydrationError}</div> : <ChatSurface
@@ -1035,6 +1182,15 @@ function AssistantPanelBody({
                   />}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Back handle on the open Chat sheet: swipe right (or tap) returns to Trials. */}
+        {isMobile && mobileSheet === "chat" && !sheetClosing && (
+          <div className="pointer-events-none absolute inset-0 z-40">
+            <div className="pointer-events-auto">
+              <EdgeHandle side="left" hint={chatBackHint} hideUnderDetails={false} onClick={dismissMobileSheet} />
             </div>
           </div>
         )}
@@ -1111,12 +1267,42 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
  * `@container` (the panel/chat header) is ≥ @xl — narrower than that they
  * collapse back to icons so a long dynamic title isn't squeezed.
  */
+type ChatActivity = "running" | "unread" | null;
+
+/** Mobile edge tab straddling the card edge (chevron = the swipe direction it stands for) for the History | Trials | Chat swipe model. Decorative for assistive tech: the header buttons are the accessible controls. */
+function EdgeHandle({ side, hint, activity = null, hideUnderDetails = true, onClick }: { side: "left" | "right"; hint: boolean; activity?: ChatActivity; hideUnderDetails?: boolean; onClick: () => void }) {
+  const Icon = side === "left" ? ChevronRight : ChevronLeft;
+  const tone = activity ? HANDLE_ACTIVE_CLS : HANDLE_IDLE_CLS;
+  const motion =
+    activity === "running" ? "motion-safe:animate-pulse" : hint ? (side === "left" ? "motion-safe:animate-edge-handle-hint-left" : "motion-safe:animate-edge-handle-hint") : "";
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      onClick={onClick}
+      // A tab straddling the card edge (half in the 16px page gutter, half
+      // over the card) so it reads as sitting on top of the card. The
+      // invisible hit area is 44×64 (HIG minimum width), reaching into the
+      // card's own 24px side padding rather than its content.
+      className={`absolute top-1/2 z-20 flex h-16 w-11 -translate-y-1/2 items-center ${hideUnderDetails ? "group-has-[[data-swipe-ignore]]/stage:hidden" : ""} ${
+        side === "left" ? "-left-4 justify-start pl-2" : "-right-4 justify-end pr-2"
+      }`}
+    >
+      <span className={`flex h-10 w-4 items-center justify-center rounded-full shadow-sm shadow-slate-900/15 transition-colors duration-300 ${tone} ${motion}`}>
+        <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
+      </span>
+    </button>
+  );
+}
+
 function TrialPanelHeaderIcons({
   isMobile,
   historyOpen,
   onToggleHistory,
   chatOpen,
   onToggleChat,
+  chatActivity = null,
 }: {
   isMobile: boolean;
   historyOpen: boolean;
@@ -1125,6 +1311,8 @@ function TrialPanelHeaderIcons({
    * where this icon row never renders a Chat toggle at all. */
   chatOpen?: boolean;
   onToggleChat?: () => void;
+  /** Mobile: Chat is replying / has an unseen reply while its sheet is closed. */
+  chatActivity?: ChatActivity;
 }) {
   const buttonClass = (active: boolean) =>
     `inline-flex items-center gap-1.5 h-7 px-1.5 @xl:pl-2 @xl:pr-2.5 rounded-lg text-[0.8125rem] font-semibold transition-colors ${
@@ -1158,11 +1346,14 @@ function TrialPanelHeaderIcons({
         <Tooltip label={chatOpen ? "Close chat" : "Open chat"}>
           <button
             onClick={onToggleChat}
-            aria-label="Open chat"
+            aria-label={chatActivity === "unread" ? "Open chat (new reply)" : chatActivity === "running" ? "Open chat (replying)" : "Open chat"}
             aria-pressed={chatOpen}
-            className={buttonClass(!!chatOpen)}
+            className={`relative ${buttonClass(!!chatOpen)}`}
           >
             <MessageSquareText className="w-4 h-4" strokeWidth={2} />
+            {chatActivity && (
+              <span aria-hidden className={`absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#181D26] ${chatActivity === "running" ? "motion-safe:animate-pulse" : ""}`} />
+            )}
             <span className={labelClass}>Chat</span>
           </button>
         </Tooltip>

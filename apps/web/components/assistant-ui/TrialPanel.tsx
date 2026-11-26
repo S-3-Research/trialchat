@@ -17,7 +17,7 @@ import { TrialSearchStartForm } from "./TrialSearchStartForm";
 import { TrialDetailsSheet } from "./TrialDetailsSheet";
 import { routedMessage } from "@/lib/agentRoute";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { TransientBadge } from "@/components/ui/TransientBadge";
+import { notify } from "@/components/ui/Toast";
 
 /**
  * Trial Panel is now the persistent, always-docked main surface (chat is
@@ -232,8 +232,6 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     toggleTrialSelection,
     markTrialAsked,
     clearAskedTrials,
-    panelToast,
-    showPanelToast,
     updateTrialSearch,
   } = useTrialSearch();
 
@@ -269,17 +267,12 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   const searchBusy = search.status === "searching" || pendingChatSearch;
   const showSkeleton = useDelayedFlag(searchBusy && !editingFilters);
 
-  // Short-lived "Filters updated" confirmation next to the header — fires
-  // off `search.lastChangeEvent` (set only for a successful Panel-sourced
-  // refine/page, never a brand-new search or a Chat-sourced one; see
-  // TrialSearchContext.tsx's `runSearch`). Keyed by `lastChangeEvent.id` so
-  // this effect only re-fires on an actual new event, not every render.
-  // Shares its toast state with bookmark/unbookmark confirmations (see
-  // `panelToast`'s doc comment on TrialSearchApi) so both land in this
-  // same header slot instead of the bookmark one floating next to
-  // whichever card/button triggered it.
-  const toast = panelToast;
-  const show = showPanelToast;
+  // Short-lived "Filters updated" confirmation (floats over the panel or the
+  // open details sheet, see components/ui/Toast.tsx) — fires off `search.lastChangeEvent` (set
+  // only for a successful Panel-sourced refine/page, never a brand-new
+  // search or a Chat-sourced one; see TrialSearchContext.tsx's
+  // `runSearch`). Keyed by `lastChangeEvent.id` so this effect only
+  // re-fires on an actual new event, not every render.
   const lastShownChangeIdRef = useRef<string | undefined>(undefined);
 
   // Details sheet: the open trial lives in the URL (?trial=NCT…) so Back
@@ -287,6 +280,11 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   // (Next's app router keeps in sync with it) rather than useSearchParams,
   // which would require a Suspense boundary around the panel.
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Panel-level toasts land in the details sheet's slot while it covers the list.
+  const detailOpenRef = useRef(false);
+  useEffect(() => {
+    detailOpenRef.current = !!detailId;
+  }, [detailId]);
   const pushedDetailRef = useRef(false);
   useEffect(() => {
     const sync = () => {
@@ -366,9 +364,9 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     if (search.status !== "success") return;
     if (!search.results.some((t) => t.id === id)) {
       closeDetails();
-      setTimeout(() => showPanelToast("That trial isn't a match for your details", "info"), 0);
+      setTimeout(() => notify("That trial isn't a match for your details", { variant: "info", scope: "panel" }), 0);
     }
-  }, [search.status, search.results, closeDetails, showPanelToast]);
+  }, [search.status, search.results, closeDetails]);
 
   // A new result set (new or refined search, from Chat or the Panel)
   // replaces the list under the details sheet: go back to the cards as
@@ -408,17 +406,16 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     lastShownChangeIdRef.current = event.id;
     // Paging from the list needs no confirmation: the new cards and the
     // footer's "Showing X of Y" show it. Paging from the details sheet's
-    // Next does, since the sheet covers the list (it renders this same
-    // toast in its own header).
+    // Next does, since the sheet covers the list.
     if (event.kind === "page") {
       if (pageFromSheetRef.current) {
         pageFromSheetRef.current = false;
-        show(`Showing ${search.results.length} of ${search.pagination.total} trials`, "info");
+        notify(`Showing ${search.results.length} of ${search.pagination.total} trials`, { variant: "info", scope: "details" });
       }
       return;
     }
-    show(`Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`);
-  }, [search.lastChangeEvent, search.pagination.total, search.results.length, show]);
+    notify(`Filters updated \u00b7 ${search.pagination.total} match${search.pagination.total === 1 ? "" : "es"}`, { scope: detailOpenRef.current ? "details" : "panel" });
+  }, [search.lastChangeEvent, search.pagination.total, search.results.length]);
 
   // Bring the next page's placeholders into view as soon as they appear.
   // They replace the "Load more" footer at the very bottom of the list,
@@ -476,7 +473,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
 
   return (
     <div className="relative w-full h-full">
-    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} statusBadge={<TransientBadge toast={toast} />} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton}>
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex
@@ -513,7 +510,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
                   // "Updating…" state the instant the user submits closes
                   // that gap — the success effect below overwrites it with
                   // the real message once results land.
-                  show("Updating filters…", "info");
+                  notify("Updating filters…", { variant: "info", scope: "panel" });
                   setEditingFilters(false);
                 }}
                 onCancel={() => setEditingFilters(false)}
@@ -614,7 +611,6 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
       open={!!detailTrial}
       onClose={closeDetails}
       askDisabled={isRunning}
-      toast={toast}
       criteria={search.criteria}
       checking={rechecking}
       onUpdateCriteria={(patch) => {

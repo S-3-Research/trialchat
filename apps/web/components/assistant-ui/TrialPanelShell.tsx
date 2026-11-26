@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { ToastScope, ToastSlot } from "@/components/ui/Toast";
 
 // 24px, 32px from xl up (≥1280px, where both panels have room for it).
 export const PANEL_PADDING_X = "px-6 xl:px-8";
@@ -10,7 +11,7 @@ export const PANEL_PADDING_X = "px-6 xl:px-8";
 export const PANEL_BLEED_X = "-mx-6 xl:-mx-8";
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, statusBadge, description, selfScrollingBody, scrollResetKey, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, description, selfScrollingBody, scrollResetKey, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
@@ -28,10 +29,6 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
    * Panel's New Search / Search History icon row). Rendered alongside
    * `onClose`/`onToggleFullscreen` if supplied. */
   headerActions?: ReactNode;
-  /** A short-lived confirmation pill (see components/ui/TransientBadge.tsx)
-   * rendered next to the title — e.g. "Filters updated" after a Panel
-   * refine lands, or a bookmark/unbookmark confirmation. */
-  statusBadge?: ReactNode;
   description?: ReactNode;
   /** Set when `children` already manages its own scrolling + top/bottom
    * fade (e.g. TrialSearchStartForm, which needs its own internal scroll
@@ -53,13 +50,18 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   const hasWindowControls = !!(onToggleFullscreen || onClose);
   // `@container` lets header actions (see AssistantPanel.tsx's
   // TrialPanelHeaderIcons) show text labels only when the panel is wide enough.
-  return <section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-6 pb-6 typing:pt-3 typing:pb-3 min-w-0">
+  // This panel's toasts float centered over the bottom of its body (see components/ui/Toast.tsx).
+  const toastStack = (
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
+      <ToastSlot />
+    </div>
+  );
+  return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-4 lg:pt-6 pb-6 typing:pt-3 typing:pb-3 min-w-0">
     <div className={`typing:hidden flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2 min-w-0">
         <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
         </h2>
-        {statusBadge}
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {headerActions}
@@ -88,7 +90,7 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
       // available box and the shared horizontal padding, nothing else
       // (no second scroll container, no second fade overlay stacked on
       // top of the child's own).
-      <div className={`relative flex-1 min-h-0 ${PANEL_PADDING_X}`}>{children}</div>
+      <div className={`relative flex-1 min-h-0 ${PANEL_PADDING_X}`}>{children}{toastStack}</div>
     ) : (
       // The hairline separates the header zone (title + criteria) from the
       // scrolling list. No top padding/fade here: list rows bring their own
@@ -106,7 +108,8 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
          * on the outer rounded-[32px] wrapper) so the fade reads as part of
          * the panel rather than a visible seam. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
+        {toastStack}
       </div>
     )}
-  </section>;
+  </section></ToastScope>;
 }

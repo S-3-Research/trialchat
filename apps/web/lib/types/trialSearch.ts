@@ -131,8 +131,7 @@ export type TrialSearchState = {
    * Fired alongside a successful `source: "panel"` refine/sort/page (never
    * a brand-new search, never a Chat-driven one) — purely a transient UI
    * signal for TrialPanel.tsx to show a short-lived "Filters updated" /
-   * "N results" badge next to the Panel header (see
-   * components/ui/TransientBadge.tsx + hooks/useTransientToast.ts). A
+   * "N results" toast (see components/ui/Toast.tsx's `notify`). A
    * fresh object identity each time (not just a boolean) is what lets a
    * consumer's `useEffect` re-fire even if the same kind of change
    * happens twice in a row. Deliberately excluded from
