@@ -12,7 +12,7 @@ export const btn = "inline-flex items-center justify-center gap-2 rounded-xl tex
 export const primaryColors = "bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-500/25";
 export const btnSecondary = `${btn} h-10 px-4 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800`;
 export const btnPrimary = `${btn} h-10 px-4 ${primaryColors}`;
-export const fieldCls = "h-10 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 aria-invalid:border-red-400 dark:aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/30";
+export const fieldCls = "h-10 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-base md:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 aria-invalid:border-red-400 dark:aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/30";
 export const cardCls = "rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900";
 
 export function PageShell({ children, className = "" }: { children: ReactNode; className?: string }) {

@@ -20,6 +20,16 @@
 
 @variant dark (&:where(.dark, .dark *));
 
+/* Phone-only "typing" state: set by forms (data-form-typing on <html>) while a
+   text field is focused, so surrounding chrome can collapse above the keyboard. */
+@custom-variant typing {
+  @media (width < 48rem) and (pointer: coarse) {
+    html[data-form-typing] & {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: light;
   --background: oklch(1 0 0);
@@ -195,8 +205,6 @@ body {
 
     .glass-panel {
         background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
         border: 1px solid rgba(255, 255, 255, 0.08);
         box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
     }

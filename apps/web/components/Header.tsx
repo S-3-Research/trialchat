@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bookmark, CircleHelp, Home, Menu, Settings } from "lucide-react";
+import { Bookmark, CircleHelp, Home, Menu, Moon, Settings, Sun, UserRound } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
@@ -27,7 +27,7 @@ export default function Header() {
 
   return (
     <>
-    <header className="flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out">
+    <header className="typing:hidden flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out">
       {/* Left: Logo Area */}
       <div className="flex items-center gap-3">
         <Link href="/" className="flex items-center gap-3 group">
@@ -50,14 +50,14 @@ export default function Header() {
         {/* Navigation Links */}
         <nav className="hidden md:flex items-center gap-1">
             {NAV_ITEMS.map(({ href, label, Icon }) => (
-              <Link key={href} href={href} className="group flex items-center gap-2 px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors text-sm font-medium">
+              <Link key={href} href={href} aria-label={label} title={label} className="group flex items-center gap-2 px-2 lg:px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5 transition-colors text-sm font-medium">
                 <Icon className={`w-5 h-5 ${href === "/settings" ? "group-hover:rotate-90 transition-transform duration-500" : ""}`} strokeWidth={1.5} />
-                {label}
+                <span className="hidden lg:inline">{label}</span>
               </Link>
             ))}
         </nav>
         {/* Divider */}
-        <div className="mr-4 h-5 w-[1px] bg-slate-300 dark:bg-white/10 hidden md:block"></div>
+        <div className="mr-1 lg:mr-4 h-5 w-[1px] bg-slate-300 dark:bg-white/10 hidden md:block"></div>
 
         {/* Mobile navigation */}
         <DropdownMenu.Root>
@@ -80,11 +80,30 @@ export default function Header() {
                       </Link>
                     </DropdownMenu.Item>
                   ))}
+                  <DropdownMenu.Separator className="my-1 h-px bg-slate-200 dark:bg-slate-700/70" />
+                  <DropdownMenu.Item
+                    onSelect={toggleTheme}
+                    className="flex items-center gap-2 px-3 py-3 text-sm text-slate-700 dark:text-slate-200 outline-none cursor-pointer data-[highlighted]:bg-slate-50 dark:data-[highlighted]:bg-slate-800"
+                  >
+                    <Moon className="w-4 h-4 opacity-70 dark:hidden" strokeWidth={1.5} />
+                    <Sun className="w-4 h-4 opacity-70 hidden dark:block" strokeWidth={1.5} />
+                    <span className="dark:hidden">Dark mode</span>
+                    <span className="hidden dark:inline">Light mode</span>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    disabled
+                    className="flex items-center gap-2 px-3 py-3 text-sm text-slate-400 dark:text-slate-500 outline-none"
+                  >
+                    <UserRound className="w-4 h-4 opacity-70" strokeWidth={1.5} />
+                    Sign in
+                    <span className="ml-auto text-[11px]">Coming soon</span>
+                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
              </DropdownMenu.Portal>
         </DropdownMenu.Root>
 
         {/* Theme Toggle Button (Quick access) */}
+        <div className="hidden md:block">
         <Tooltip label="Toggle dark mode">
           <button 
               onClick={toggleTheme} 
@@ -98,6 +117,7 @@ export default function Header() {
               </svg>
           </button>
         </Tooltip>
+        </div>
         
         {/* Font Size Toggle (Quick access) */}
         <Tooltip label={`Font size: ${fontSize}`}>
@@ -112,7 +132,7 @@ export default function Header() {
         </Tooltip>
 
         {/* Avatar */}
-        <div className="relative">
+        <div className="relative hidden md:block">
             <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 p-[2px]">
                 <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-900 overflow-hidden flex items-center justify-center">
                     <button

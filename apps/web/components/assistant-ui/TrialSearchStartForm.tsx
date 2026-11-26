@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { useAui } from "@assistant-ui/react";
 import { Search } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
@@ -61,8 +61,17 @@ const RADIUS_OPTIONS = [25, 50, 100, 200] as const;
 const LABEL_TEXT_CLS = "text-sm font-medium text-slate-700 dark:text-slate-200";
 const LABEL_ROW_CLS = "flex items-center justify-between h-6 mb-1.5";
 const LABEL_CLS = `${LABEL_ROW_CLS} ${LABEL_TEXT_CLS}`;
-const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
+const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
 const SELECT_CLS = FIELD_CLS.replace("px-4", "pl-3 pr-8");
+
+// Fields that raise the on-screen keyboard (selects/checkboxes/sliders don't).
+const TYPING_FIELD_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea';
+// Must match the `typing` custom variant in globals.css.
+const PHONE_TYPING_QUERY = "(width < 48rem) and (pointer: coarse)";
+
+function isTypingField(el: EventTarget | null): el is HTMLInputElement | HTMLTextAreaElement {
+    return el instanceof HTMLElement && el.matches(TYPING_FIELD_SELECTOR);
+}
 
 /** Builds one natural-language sentence summarizing whichever filters were filled in — the shortest path to "send the full filter content to chat". */
 function buildTrialSearchMessage(criteria: TrialSearchCriteria, sort: TrialSearchSort): string {
@@ -192,6 +201,59 @@ export function TrialSearchStartForm({
         onSubmitted?.();
     };
 
+    const rootRef = useRef<HTMLDivElement>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const pinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => () => {
+        if (pinTimerRef.current) clearTimeout(pinTimerRef.current);
+        delete document.documentElement.dataset.formTyping;
+    }, []);
+
+    // Phone keyboards leave little room, so while a text field is focused the
+    // surrounding chrome collapses (`typing:` variant) and the field, with its
+    // label, is scrolled to the top of the form's own scroll area.
+    const pinFieldToTop = (input: HTMLElement) => {
+        const scroller = scrollRef.current;
+        if (!scroller) return;
+        let field: HTMLElement = input;
+        while (field.parentElement && field.parentElement !== scroller && !field.querySelector("label")) {
+            field = field.parentElement;
+        }
+        const pin = (behavior: ScrollBehavior) => {
+            if (document.activeElement !== input) return;
+            const top = field.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+            scroller.scrollTo({ top, behavior });
+        };
+        requestAnimationFrame(() => pin("auto"));
+        // Again once the keyboard has finished animating in and the viewport settled.
+        if (pinTimerRef.current) clearTimeout(pinTimerRef.current);
+        pinTimerRef.current = setTimeout(() => pin("smooth"), 350);
+    };
+
+    const handleFocus = (e: FocusEvent<HTMLDivElement>) => {
+        if (!isTypingField(e.target)) return;
+        document.documentElement.dataset.formTyping = "";
+        if (window.matchMedia(PHONE_TYPING_QUERY).matches) pinFieldToTop(e.target);
+    };
+
+    const handleBlur = (e: FocusEvent<HTMLDivElement>) => {
+        // Moving straight to another text field keeps the keyboard up — don't flash the chrome back in.
+        if (isTypingField(e.relatedTarget) && rootRef.current?.contains(e.relatedTarget)) return;
+        delete document.documentElement.dataset.formTyping;
+    };
+
+    // Phone keyboard "Next" key: advance to the following text field, or close the keyboard after the last one.
+    const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || !isTypingField(e.target)) return;
+        if (!window.matchMedia(PHONE_TYPING_QUERY).matches) return;
+        e.preventDefault();
+        const fields = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(TYPING_FIELD_SELECTOR) ?? []);
+        const next = fields[fields.indexOf(e.target) + 1];
+        if (next) next.focus();
+        else e.target.blur();
+    };
+
     return (
         // `h-full` here needs a parent with a *definite* height to resolve
         // against — true for the "refine" (edit-filters) usage, where this
@@ -208,9 +270,9 @@ export function TrialSearchStartForm({
         // TrialPanel.tsx by giving that wrapper `h-full` too, but this
         // component intentionally doesn't assume that — if you add a new
         // call site, make sure its immediate parent has a definite height.
-        <div className="h-full flex flex-col">
+        <div ref={rootRef} onFocus={handleFocus} onBlur={handleBlur} onKeyDown={handleKeyDown} className="h-full flex flex-col">
             <div className="relative flex-1 min-h-0">
-                <div className="absolute inset-y-0 -inset-x-2 overflow-y-auto sidebar-scrollbar px-2 pt-2 pb-2">
+                <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto sidebar-scrollbar px-2 pt-2 pb-2">
                 <div className="flex flex-col gap-5 pb-2">
 
             <div>
@@ -221,7 +283,8 @@ export function TrialSearchStartForm({
                         value={conditions}
                         onChange={(e) => setConditions(e.target.value)}
                         placeholder="e.g. Alzheimer's disease"
-                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                        enterKeyHint="next"
+                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-base md:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
                     />
                     <div className="flex flex-wrap gap-1.5 px-3 pb-2">
                         {CONDITION_PRESETS.map((preset) => {
@@ -304,6 +367,8 @@ export function TrialSearchStartForm({
                 {ageMode === "exact" ? (
                     <input
                         type="number"
+                        inputMode="numeric"
+                        enterKeyHint="next"
                         min={AGE_MIN}
                         max={AGE_MAX}
                         value={exactAge}
@@ -364,6 +429,7 @@ export function TrialSearchStartForm({
                     <input
                         type="text"
                         list={cityListId}
+                        enterKeyHint="next"
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
                         placeholder={stateEntry ? "Pick or type" : "e.g. San Diego"}
@@ -379,6 +445,7 @@ export function TrialSearchStartForm({
                         type="text"
                         inputMode="numeric"
                         autoComplete="postal-code"
+                        enterKeyHint="done"
                         value={zipcode}
                         onChange={(e) => setZipcode(e.target.value.replace(/\D/g, "").slice(0, 5))}
                         placeholder="e.g. 92130"
@@ -488,7 +555,7 @@ export function TrialSearchStartForm({
           list instead (same spot/style as the "Edit filters" link that
           opened it — see TrialPanel.tsx's CriteriaRow), so this bar only
           ever needs the one submit action. */}
-            <div className="shrink-0 pt-3 flex items-stretch gap-2">
+            <div className="typing:hidden shrink-0 pt-3 flex items-stretch gap-2">
                 {/* Same look as the home-page Match modal's CTA (shimmering gradient
                     border, white fill, gradient label), sized to the Chat composer
                     (56px tall, 26px radius). The radius goes inline on the

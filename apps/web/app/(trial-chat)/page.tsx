@@ -62,8 +62,6 @@ export default function Home() {
         }
         .glass-panel {
             background: rgba(255, 255, 255, 0.03);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
             border: 1px solid rgba(255, 255, 255, 0.08);
             box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
         }
@@ -147,8 +145,8 @@ export default function Home() {
           clearTimeout(el._scrollTimer);
           el._scrollTimer = setTimeout(() => el.classList.remove('is-scrolling'), 600);
         }}
-        className={`landing-scroll ${isLight ? 'landing-light-scroll' : ''} min-h-screen md:h-screen w-full md:overflow-auto flex items-start justify-center p-0 md:p-6 lg:p-8 transition-colors duration-500 md:min-w-[1080px] ${isLight ? 'bg-slate-100' : 'bg-slate-950'}`}>
-          <main className={`landing-light-wrapper relative w-full md:min-h-full max-w-[1920px] mx-auto md:rounded-[2rem] overflow-hidden shadow-2xl flex flex-col transition-colors duration-500 ${isLight ? 'landing-light bg-white/80 ring-1 ring-slate-200' : 'bg-slate-900 ring-1 ring-white/10'}`}>
+        className={`landing-scroll ${isLight ? 'landing-light-scroll' : ''} min-h-dvh md:h-dvh w-full md:overflow-auto flex items-start justify-center p-0 md:p-6 lg:p-8 transition-colors duration-500 ${isLight ? 'bg-slate-100' : 'bg-slate-950'}`}>
+          <main className={`landing-light-wrapper relative w-full max-md:self-stretch md:min-h-full max-w-[1920px] mx-auto md:rounded-[2rem] overflow-hidden shadow-2xl flex flex-col transition-colors duration-500 ${isLight ? 'landing-light bg-white/80 ring-1 ring-slate-200' : 'bg-slate-900 ring-1 ring-white/10'}`}>
             
             {/* 1. Background Image Layer with Cinematic Blur */}
             <div className="absolute inset-0 z-0">
@@ -158,8 +156,7 @@ export default function Home() {
                     fill
                     priority
                     sizes="100vw"
-                    className={`object-cover transition-opacity duration-500 ${isLight ? 'opacity-100 mix-blend-luminosity' : 'opacity-100 mix-blend-overlay'}`}
-                    style={{ objectPosition: '50% 20%' }}
+                    className={`object-cover object-[35%_20%] md:object-[50%_20%] transition-opacity duration-500 ${isLight ? 'opacity-100 mix-blend-luminosity' : 'opacity-100 mix-blend-overlay'}`}
                 />
                 {/* Gradient overlays */}
                 {isLight ? (
@@ -178,7 +175,7 @@ export default function Home() {
             </div>
 
             {/* 2. Navigation Bar (Simplified for integration) */}
-            <nav className="relative z-20 flex justify-between items-center px-6 py-6 md:px-16 md:py-12">
+            <nav className="relative z-20 flex justify-between items-center px-6 py-6 md:px-10 lg:px-16 md:py-12">
                 {/* Brand - functionally purely decorative here as Header is global */}
                 <div className="flex items-center gap-3 group cursor-pointer opacity-100 transition-opacity">
                     {/* SVG Logo Chat Bubble */}
@@ -278,45 +275,44 @@ export default function Home() {
             </nav>
 
             {/* 3. Main Content Area */}
-            <div className="relative z-10 flex-1 flex flex-col md:flex-row items-end md:items-center justify-between px-6 md:px-16 pb-12 md:pb-0">
+            <div className="relative z-10 flex-1 flex flex-col lg:flex-row items-end lg:items-center justify-end lg:justify-between px-6 md:px-10 lg:px-16 pb-4 md:pb-12 lg:pb-0">
                 
                 {/* Left Side: Massive Typography */}
-                <div className="w-full md:w-1/2 flex flex-col justify-end md:pb-24 space-y-4 self-end">
+                <div className="w-full md:max-w-[480px] lg:max-w-none lg:w-1/2 flex flex-col justify-end lg:pb-12 space-y-4 self-end">
                     {/* Subtitle Tag */}
-                    <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold tracking-wider uppercase w-fit animate-custom-fade-in-up transition-colors duration-300 ${
+                    <div className={`hidden lg:inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold tracking-wider uppercase w-fit animate-custom-fade-in-up transition-colors duration-300 ${
                         isLight ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-blue-500/10 border-blue-400/20 text-blue-200'
                     }`} style={{animationDelay: '0.1s'}}>
                         <i className="ph ph-brain text-lg"></i>
                         Alzheimer&apos;s disease Clinical Navigator
                     </div>
 
-                    {/* Main Giant Title */}
-                    <h1 className={`leading-[0.9] tracking-tighter mix-blend-overlay opacity-90 animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-800' : 'text-slate-100'}`} style={{animationDelay: '0.25s', fontFamily: 'sans-serif', fontSize: 'clamp(3.5rem, 8vw + 1rem, 9rem)'}}>
+                    {/* Main Giant Title — screen-reader only below lg, where the nav logo already shows the brand. */}
+                    <h1 className={`max-lg:sr-only text-[length:clamp(3.5rem,8vw_+_1rem,9rem)] [@media(max-height:859px)]:text-[length:clamp(3.5rem,min(8vw_+_1rem,13vh),9rem)] leading-[0.9] tracking-tighter mix-blend-overlay opacity-90 animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-800' : 'text-slate-100'}`} style={{animationDelay: '0.25s', fontFamily: 'sans-serif'}}>
                         <span className="font-light">trial</span><span className="font-bold">chat</span>
                     </h1>
                     
                     {/* Tagline */}
-                    <p className={`text-lg md:text-2xl font-light max-w-lg animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-600' : 'text-slate-400'}`} style={{animationDelay: '0.4s'}}>
+                    <p className={`hidden lg:block text-2xl [@media(max-height:859px)]:text-xl font-light max-w-lg animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-600' : 'text-slate-400'}`} style={{animationDelay: '0.4s'}}>
                         Connecting seniors, caregivers, and clinicians to{' '}
                         <span className={`font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>Alzheimer&apos;s research</span>
                         {' '}with clarity and compassion.
                     </p>
 
                     {/* Footer / Credits (Desktop Position) */}
-                    <div className={`hidden md:block pt-12 opacity-60 text-xs font-mono animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`} style={{animationDelay: '0.55s'}}>
-                        <p>TRIALCHAT is provided by <a href={buildTrackedUrl("https://s-3.io", { cta: "footer-s3-link" })} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:opacity-80 transition-opacity">S-3 Research LLC</a></p>
-                        <p className="mt-1">© 2026 All Rights Reserved</p>
-                    </div>
+                    <p className={`hidden lg:block pt-2 text-xs font-medium uppercase tracking-widest animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`} style={{animationDelay: '0.55s'}}>
+                        © 2026 <a href={buildTrackedUrl("https://s-3.io", { cta: "footer-s3-link" })} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:opacity-80 transition-opacity">S-3 Research LLC</a>
+                    </p>
                 </div>
 
                 {/* Right Side: The Glass "Interface" Card */}
-                <div className="w-full md:w-[420px] lg:w-[480px] md:pb-18 self-end animate-custom-fade-in-up" style={{ animationDelay: '0.5s' }}>
+                <div className="w-full md:max-w-[480px] lg:w-[480px] lg:pb-6 self-end animate-custom-fade-in-up" style={{ animationDelay: '0.5s' }}>
 
                 {/* Card with hover lift */}
                 <div className="rounded-3xl overflow-hidden transition-transform duration-300 hover:scale-[1.02] hover:-translate-y-1">
                     
                     {/* Main Glass Container */}
-                    <div className="glass-panel rounded-3xl p-6 md:p-8 relative overflow-hidden group">
+                    <div className="glass-panel rounded-3xl max-[359px]:p-4 p-5 sm:p-6 md:p-8 relative overflow-hidden group">
                         
                         {/* Decorative blurred circle behind content */}
                         <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-blue-500/30 transition-colors duration-500"></div>
@@ -333,10 +329,13 @@ export default function Home() {
                         <div className="relative z-10 flex flex-col gap-3">
                             {/* Button 1: Learn about Alzheimer's disease — black CTA, goes to chat with intake form shown (if not already seen) */}
                             <Link href="/chat?skip_intake=0&open_match=0&open_chat=1" className="w-full block group/btn relative overflow-hidden rounded-xl bg-gradient-to-r from-slate-200 to-slate-400 p-[1px] focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-900">
-                                <div className="relative h-full w-full rounded-xl bg-slate-900 px-6 py-4 transition-all group-hover/btn:bg-slate-800">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-semibold text-slate-200 group-hover/btn:text-white transition-colors">Learn about Alzheimer&apos;s disease</span>
-                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-slate-200 group-hover/btn:translate-x-1 transition-transform">
+                                <div className="relative h-full w-full rounded-xl bg-slate-900 max-[359px]:px-3 px-4 sm:px-6 py-4 transition-all group-hover/btn:bg-slate-800">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="min-w-0 truncate font-semibold text-slate-200 group-hover/btn:text-white transition-colors">
+                                            <span className="sm:hidden">Learn about Alzheimer&apos;s</span>
+                                            <span className="hidden sm:inline">Learn about Alzheimer&apos;s disease</span>
+                                        </span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="shrink-0 w-4 h-4 text-slate-200 group-hover/btn:translate-x-1 transition-transform">
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
                                         </svg>
                                     </div>
@@ -347,7 +346,7 @@ export default function Home() {
                             <div className="shimmer-border-btn transition-transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-blue-500/25">
                                 <Link
                                     href="/chat?skip_intake=1&open_match=1"
-                                    className={`flex items-center justify-between w-full py-4 px-6 rounded-[10px] transition-colors focus:outline-none ${isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#0f1623] hover:bg-slate-800'}`}
+                                    className={`flex items-center justify-between w-full py-4 max-[359px]:px-3 px-4 sm:px-6 rounded-[10px] transition-colors focus:outline-none ${isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#0f1623] hover:bg-slate-800'}`}
                                 >
                                     <span className="flex items-center gap-2 font-semibold">
                                         <span className={`bg-gradient-to-r bg-clip-text text-transparent ${isLight ? 'from-blue-600 to-sky-500' : 'from-blue-400 to-sky-300'}`}>
@@ -387,7 +386,7 @@ export default function Home() {
                 </div>{/* end card hover div */}
 
                 {/* Trust Badges — below the card */}
-                <div className={`mt-6 mb-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                <div className={`mt-4 mb-2 lg:mt-6 lg:mb-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
                         {/* <div className="flex items-center gap-1.5">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" className="w-4 h-4 text-slate-400">
                                 <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/>
@@ -407,16 +406,12 @@ export default function Home() {
                             Expert Guidance
                         </div>
                     </div>
+                {/* Footer / Credits (mobile + tablet position) */}
+                <p className={`lg:hidden text-center text-[10px] md:text-xs font-medium uppercase tracking-widest transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                    © 2026 <a href={buildTrackedUrl("https://s-3.io", { cta: "footer-s3-link" })} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:opacity-80 transition-opacity">S-3 Research LLC</a>
+                </p>
                 </div>{/* end outer card wrapper */}
 
-            </div>
-
-            {/* Mobile Footer */}
-            <div className={`md:hidden p-6 text-center text-xs backdrop-blur-md border-t transition-colors duration-300 ${
-                isLight ? 'text-slate-500 bg-white/80 border-slate-200' : 'text-slate-600 bg-slate-950/80 border-white/5'
-            }`}>
-                <p>TRIALCHAT is provided by <a href={buildTrackedUrl("https://s-3.io", { cta: "footer-s3-link" })} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:opacity-80 transition-opacity">S-3 Research LLC</a></p>
-                <Link href="/updates" className="mt-2 inline-block text-slate-400 underline">View Updates</Link>
             </div>
 
             {/* Decorative Elements */}

@@ -224,7 +224,7 @@ function RedirectContent() {
 
 export default function RedirectPage() {
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center relative overflow-hidden">
+    <div className="min-h-dvh bg-slate-100 flex flex-col items-center justify-center relative overflow-hidden">
       {/* Background gradient — matches landing light mode */}
       <div className="absolute inset-0 bg-gradient-to-br from-slate-200 via-slate-100 to-white pointer-events-none" />
       {/* Subtle glow */}

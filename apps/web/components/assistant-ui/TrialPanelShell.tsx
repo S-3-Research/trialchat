@@ -53,8 +53,8 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   const hasWindowControls = !!(onToggleFullscreen || onClose);
   // `@container` lets header actions (see AssistantPanel.tsx's
   // TrialPanelHeaderIcons) show text labels only when the panel is wide enough.
-  return <section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-6 pb-6 min-w-0">
-    <div className={`flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
+  return <section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-6 pb-6 typing:pt-3 typing:pb-3 min-w-0">
+    <div className={`typing:hidden flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2 min-w-0">
         <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
@@ -82,7 +82,7 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
         )}
       </div>
     </div>
-    {description && <div className={`shrink-0 pb-3 ${PANEL_PADDING_X}`}>{description}</div>}
+    {description && <div className={`typing:hidden shrink-0 pb-3 ${PANEL_PADDING_X}`}>{description}</div>}
     {selfScrollingBody ? (
       // Child owns its own scroll region + fade — just give it the
       // available box and the shared horizontal padding, nothing else

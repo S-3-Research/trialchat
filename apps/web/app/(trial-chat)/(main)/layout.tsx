@@ -8,7 +8,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="h-screen w-full overflow-hidden flex flex-col relative bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
+    <div className="h-dvh w-full overflow-hidden flex flex-col relative bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
       {/* Cinematic Background - Light Mode */}
       <div className="absolute inset-0 z-0 bg-gradient-to-br from-slate-200 via-slate-100 to-white opacity-100 dark:opacity-0 transition-opacity duration-500 pointer-events-none"></div>
       
@@ -20,8 +20,10 @@ export default function MainLayout({
 
       {/* Content */}
       <div className="relative z-10 flex flex-col h-full w-full">
-        <TestModeBanner />
-        <ClinicianModeBanner />
+        <div className="shrink-0 typing:hidden">
+          <TestModeBanner />
+          <ClinicianModeBanner />
+        </div>
         <Header />
         <main className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
             {children}

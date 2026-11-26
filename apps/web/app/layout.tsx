@@ -38,7 +38,7 @@ export default function RootLayout({
             strategy="lazyOnload" 
           />
         </head>
-        <body className="antialiased min-h-screen flex flex-col bg-slate-950">
+        <body className="antialiased min-h-dvh flex flex-col bg-slate-950">
           <ColorSchemeProvider>
             <FontSizeProvider>
               <VoiceInputModeProvider>
