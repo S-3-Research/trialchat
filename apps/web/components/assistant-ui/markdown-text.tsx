@@ -6,6 +6,9 @@ import {
   unstable_memoizeMarkdownComponents as memoizeMarkdownComponents,
 } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
+import { Maximize2, MoveHorizontal } from "lucide-react";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { useChatWiden } from "@/components/assistant-ui/chatLayoutContext";
 
 /**
  * Markdown renderer for assistant messages, wired into
@@ -76,6 +79,7 @@ function ScrollableTable({ className, ...props }: ComponentPropsWithoutRef<"tabl
   const scrollerEl = useRef<HTMLDivElement | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef<{ x: number; scrollLeft: number } | null>(null);
+  const chatWiden = useChatWiden();
 
   const update = useCallback((el: HTMLElement) => {
     const { scrollLeft, scrollWidth, clientWidth } = el;
@@ -185,6 +189,25 @@ function ScrollableTable({ className, ...props }: ComponentPropsWithoutRef<"tabl
           {...props}
         />
       </div>
+      {chatWiden && metrics.thumbWidth > 0 && (
+        // Sits over the faded trailing edge, where hidden columns are hinted.
+        <div className="absolute right-1 top-1 z-20">
+          <Tooltip label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Fullscreen chat"}>
+            <button
+              type="button"
+              onClick={chatWiden.widen}
+              aria-label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Fullscreen chat"}
+              className={cx(
+                "flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white/90 text-slate-500 shadow-sm backdrop-blur-sm transition-[opacity,color,background-color] duration-150",
+                "hover:bg-white hover:text-slate-800 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100",
+                "opacity-70 group-hover/table:opacity-100 focus-visible:opacity-100",
+              )}
+            >
+              {chatWiden.action === "widen" ? <MoveHorizontal className="h-4 w-4" strokeWidth={2} /> : <Maximize2 className="h-3.5 w-3.5" strokeWidth={2} />}
+            </button>
+          </Tooltip>
+        </div>
+      )}
       {metrics.thumbWidth > 0 && (
         // 8px-tall hit area around a 4px visible thumb.
         <div

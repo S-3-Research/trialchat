@@ -5,7 +5,7 @@ import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPa
 import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
 import { PanelRight, PanelRightClose, Maximize2, Minimize2, MessageSquareText, ChevronLeft, ChevronRight } from "lucide-react";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AssistantRuntimeProvider, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import {
@@ -32,6 +32,8 @@ import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
 import { useSwipeToDismiss, useSwipeToReveal, type SwipeReveal } from "@/hooks/useSwipeToDismiss";
 import { HANDLE_ACTIVE_CLS, HANDLE_IDLE_CLS } from "@/components/ui/handleStyles";
+import { CHAT_DEFAULT_PERCENT, CHAT_PERCENT_STORAGE_KEY, PanelEdgeTab, PanelSplitter, clampChatPercent, setChatPercentAnimated } from "@/components/PanelSplitter";
+import { ChatWidenContext, type ChatWiden } from "@/components/assistant-ui/chatLayoutContext";
 import { CHAT_PADDING_X } from "@/components/assistant-ui/thread";
 
 // Chat column title: same size as the Trial Panel's heading, but muted and
@@ -68,13 +70,13 @@ import {
 } from "@/lib/voiceDictationAdapters";
 
 /**
- * Chat is now the SECONDARY, collapsible surface (the Trial Panel is the
- * persistent main one — see AssistantPanelBody below), so these width
- * constants — previously owned by TrialPanel.tsx — now describe the chat
- * column instead: a percentage of the overall container for the desktop
- * docked column, and a near-full-width overlay sheet on mobile.
+ * Chat is the SECONDARY, collapsible surface (the Trial Panel is the
+ * persistent main one — see AssistantPanelBody below). Its desktop "dual"
+ * width is a user-resizable percentage of the row held in the `--chat-pct`
+ * CSS variable on the stage (see PanelSplitter.tsx); on mobile it's a
+ * full-width overlay sheet.
  */
-const CHAT_PANEL_WIDTH_PERCENT = 36;
+const CHAT_WIDEN_PERCENT = 60;
 const CHAT_PANEL_MOBILE_WIDTH = "100%";
 const EDGE_HINT_KEY = "chatEdgeHint:shown";
 const CHAT_BACK_HINT_KEY = "chatBackHint:shown";
@@ -103,6 +105,11 @@ const PANEL_CARD_CLASS = `${PANEL_CARD_BASE} bg-white dark:bg-[#181D26] shadow-[
 const PANEL_CARD_SECONDARY_CLASS = `${PANEL_CARD_BASE} bg-slate-50 dark:bg-slate-900/50`;
 // Half the gap between the two cards in "dual" (each card gives up this much).
 const PANEL_GAP_HALF = "0.375rem";
+// Splitter states on the stage (see PanelSplitter.tsx): no width transition
+// while dragging (1:1 tracking; only the "release to collapse" dim fades),
+// then a short, delay-free settle instead of the staggered mode choreography.
+const SPLIT_CARD_CLASS =
+  "group-data-[resizing]/stage:[transition:opacity_150ms_ease-out]! group-data-[settling]/stage:[transition:width_280ms_cubic-bezier(0.32,0.72,0,1),opacity_150ms_ease-out]!";
 
 /**
  * === Apple-carousel-style dual/fullscreen transition — TUNING KNOBS ===
@@ -129,9 +136,9 @@ const PANEL_GAP_HALF = "0.375rem";
  *   large (beyond ~half of PANEL_TRANSITION_MS) starts to look like two
  *   separate, disconnected animations rather than one choreographed move.
  */
-const PANEL_TRANSITION_MS = 620;
+const PANEL_TRANSITION_MS = 440;
 const PANEL_TRANSITION_EASE = "cubic-bezier(0.32,0.72,0,1)";
-const PANEL_EXPAND_DELAY_MS = 120;
+const PANEL_EXPAND_DELAY_MS = 70;
 
 /** A busy thread frees up when its run ends — LLM-driven runs can take ~20s. */
 const BUSY_THREAD_SAVE_RETRY_MS = 1000;
@@ -497,6 +504,19 @@ function AssistantPanelBody({
   const isChatFullscreen = layoutMode === "chat-full";
   const toggleTrialFullscreen = isMobile ? undefined : () => setLayoutMode(isTrialFullscreen ? "dual" : "trial-full");
 
+  // User-resized Chat width in "dual" (percent of the row), persisted
+  // across sessions. Written to the stage's `--chat-pct` imperatively so the
+  // splitter can drive it per-frame without re-rendering this tree.
+  const [chatPercent, setChatPercent] = useState<number | null>(null);
+  useEffect(() => {
+    const stored = Number(localStorage.getItem(CHAT_PERCENT_STORAGE_KEY));
+    if (stored) setChatPercent(clampChatPercent(stored));
+  }, []);
+  const commitChatPercent = useCallback((value: number) => {
+    setChatPercent(value);
+    localStorage.setItem(CHAT_PERCENT_STORAGE_KEY, String(value));
+  }, []);
+
   // Tracks the layoutMode from just before the current one, read DURING
   // render (the ref update in the effect below only lands after this
   // render commits) so the choreography math right after a layoutMode
@@ -584,6 +604,28 @@ function AssistantPanelBody({
   // The buttons keep working; button-opened sheets slide in via CSS, while
   // drag-opened ones skip that entrance (the finger already did it).
   const swipeStageRef = useRef<HTMLDivElement>(null);
+  // Wide chat content (tables) can ask for room: first widen the docked
+  // column to CHAT_WIDEN_PERCENT, then — if it's already that wide (or the
+  // screen can't fit it) — go fullscreen.
+  const effectiveChatPercent = chatPercent ?? CHAT_DEFAULT_PERCENT;
+  const chatWiden = useMemo<ChatWiden | null>(() => {
+    if (isMobile || layoutMode === "chat-full") return null;
+    const goFullscreen = () => setLayoutMode("chat-full");
+    if (layoutMode !== "dual" || effectiveChatPercent >= CHAT_WIDEN_PERCENT - 0.5) return { action: "fullscreen", widen: goFullscreen };
+    return {
+      action: "widen",
+      widen: () => {
+        const stage = swipeStageRef.current;
+        if (!stage) return;
+        const applied = setChatPercentAnimated(stage, CHAT_WIDEN_PERCENT);
+        if (applied <= effectiveChatPercent + 0.5) return goFullscreen();
+        commitChatPercent(applied);
+      },
+    };
+  }, [isMobile, layoutMode, effectiveChatPercent, commitChatPercent]);
+  useLayoutEffect(() => {
+    if (chatPercent !== null) swipeStageRef.current?.style.setProperty("--chat-pct", String(chatPercent));
+  }, [chatPercent]);
   const historyDrawerRef = useRef<HTMLDivElement>(null);
   const historyScrimRef = useRef<HTMLDivElement>(null);
   const chatSheetRef = useRef<HTMLDivElement>(null);
@@ -609,25 +651,26 @@ function AssistantPanelBody({
   useEffect(() => {
     if (!mobileSheet) setSheetClosing(false);
   }, [mobileSheet]);
-  // Chat activity while its mobile sheet is closed: "running" while a reply
-  // streams, "unread" once it finished unseen; cleared on opening Chat or
-  // switching threads. Drives the right edge handle + the header button dot.
+  // Chat activity while Chat is out of view (mobile: sheet closed; desktop:
+  // "trial-full"): "running" while a reply streams, "unread" once it
+  // finished unseen; cleared on showing Chat or switching threads. Drives the
+  // Chat edge handle/tab + the mobile header button dot.
   const chatRunning = useAuiState((s) => s.thread.isRunning);
-  const chatInView = mobileSheet === "chat" && !sheetClosing;
+  const chatInView = isMobile ? mobileSheet === "chat" && !sheetClosing : layoutMode !== "trial-full";
   const [chatUnread, setChatUnread] = useState(false);
   const wasChatRunningRef = useRef(chatRunning);
   useEffect(() => {
     const finished = wasChatRunningRef.current && !chatRunning;
     wasChatRunningRef.current = chatRunning;
-    if (isMobile && finished && !chatInView) setChatUnread(true);
-  }, [chatRunning, chatInView, isMobile]);
+    if (finished && !chatInView) setChatUnread(true);
+  }, [chatRunning, chatInView]);
   useEffect(() => {
     if (chatInView) setChatUnread(false);
   }, [chatInView]);
   useEffect(() => {
     setChatUnread(false);
   }, [activeThreadKey]);
-  const chatActivity: ChatActivity = !isMobile || chatInView ? null : chatRunning ? "running" : chatUnread ? "unread" : null;
+  const chatActivity: ChatActivity = chatInView ? null : chatRunning ? "running" : chatUnread ? "unread" : null;
   const openMobileSheet = useCallback((sheet: "history" | "chat") => {
     clearTimeout(sheetCloseTimer.current);
     setSheetClosing(false);
@@ -834,12 +877,7 @@ function AssistantPanelBody({
           // overlay sheet there (further below), never an inline
           // sibling, so there's nothing to share space or stagger with.
           const trialHidden = !isMobile && !showTrial; // only in "chat-full"
-          const trialWidthPercent = isMobile || layoutMode !== "dual" ? 100 : 100 - CHAT_PANEL_WIDTH_PERCENT;
-          const trialWidth = isMobile
-            ? "100%"
-            : layoutMode === "dual"
-            ? `calc(${trialWidthPercent}% - ${PANEL_GAP_HALF})`
-            : "100%";
+          const trialWidth = !isMobile && layoutMode === "dual" ? `calc(100% - var(--chat-pct, 36) * 1% - ${PANEL_GAP_HALF})` : "100%";
           // Search History still squeezes in from the LEFT of the Trial
           // Panel card specifically when this card is the sole fullscreen
           // surface ("trial-full") — it lives inside this card's own flex
@@ -891,7 +929,7 @@ function AssistantPanelBody({
             >
               <div
                 data-panel-card
-                className={`${PANEL_CARD_CLASS} absolute inset-y-0 left-0 flex flex-col`}
+                className={`${PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS} group-data-[collapse=trial]/stage:opacity-50 absolute inset-y-0 left-0 flex flex-col`}
                 style={{
                   width: trialWidth,
                   pointerEvents: trialHidden ? "none" : "auto",
@@ -962,8 +1000,7 @@ function AssistantPanelBody({
           // own header (shared `historyOpen` state), so repeating it here
           // would be redundant.
           const chatHidden = isMobile || !showChat; // mobile: always the sheet below, never this inline card
-          const chatWidthPercent = layoutMode !== "dual" ? 100 : CHAT_PANEL_WIDTH_PERCENT;
-          const chatWidth = layoutMode === "dual" ? `calc(${chatWidthPercent}% - ${PANEL_GAP_HALF})` : "100%";
+          const chatWidth = layoutMode === "dual" ? `calc(var(--chat-pct, 36) * 1% - ${PANEL_GAP_HALF})` : "100%";
           // Search History squeezes in from the left of the Chat card
           // specifically when Chat is the sole fullscreen surface
           // ("chat-full") — same internal-flex-row approach as the Trial
@@ -993,7 +1030,7 @@ function AssistantPanelBody({
             >
               <div
                 data-panel-card
-                className={`${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} absolute inset-y-0 right-0 flex flex-col`}
+                className={`${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS} group-data-[collapse=chat]/stage:opacity-50 absolute inset-y-0 right-0 flex flex-col`}
                 style={{
                   width: chatWidth,
                   pointerEvents: chatHidden ? "none" : "auto",
@@ -1041,13 +1078,13 @@ function AssistantPanelBody({
                     </div>
                   </div>
                   {scope && <ThreadScopeHeader key={activeThreadKey} scope={scope} onViewTrials={openPanel} />}
-                  {loading ? <p role="status" className="m-auto text-sm text-slate-500">Loading conversation…</p> : hydrationError ? <div role="alert" className="m-auto p-6 text-sm text-red-600">{hydrationError}<button className="ml-2 underline" onClick={() => window.location.reload()}>Reload</button></div> : <ChatSurface
+                  {loading ? <p role="status" className="m-auto text-sm text-slate-500">Loading conversation…</p> : hydrationError ? <div role="alert" className="m-auto p-6 text-sm text-red-600">{hydrationError}<button className="ml-2 underline" onClick={() => window.location.reload()}>Reload</button></div> : <ChatWidenContext.Provider value={chatWiden}><ChatSurface
                     isScoped={!!scope}
                     placeholder={scope ? "Ask about these trials…" : PLACEHOLDER_INPUT}
                     greeting={scope ? (scope.trialIds.length === 1 ? "Discuss this trial" : `Discuss these ${scope.trialIds.length} trials`) : greeting}
                     prompts={scope ? getScopedPrompts(scope.trialIds.length) : prompts}
                     intakeData={intakeData}
-                  />}
+                  /></ChatWidenContext.Provider>}
                 </div>
               </div>
               </div>
@@ -1080,6 +1117,29 @@ function AssistantPanelBody({
             </div>
             <div className="flex-1 bg-black/20" onClick={() => setHistoryOpen(false)} />
           </div>
+        )}
+
+        {!isMobile && (
+          <>
+            <PanelSplitter
+              stageRef={swipeStageRef}
+              percent={effectiveChatPercent}
+              visible={layoutMode === "dual" && !historyOpen}
+              onCommit={commitChatPercent}
+              onCollapse={(which) => setLayoutMode(which === "chat" ? "trial-full" : "chat-full")}
+            />
+            {layoutMode === "trial-full" && !historyOpen && (
+              <PanelEdgeTab
+                side="right"
+                label={chatActivity === "unread" ? "Show chat (new reply)" : chatActivity === "running" ? "Show chat (replying)" : "Show chat"}
+                activity={chatActivity}
+                onRestore={() => setLayoutMode("dual")}
+              />
+            )}
+            {layoutMode === "chat-full" && !historyOpen && (
+              <PanelEdgeTab side="left" label="Show trials" onRestore={() => setLayoutMode("dual")} />
+            )}
+          </>
         )}
 
         {/* Edge handles for the swipe model (History | Trials | Chat): same
