@@ -35,7 +35,8 @@ export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact,
     e.stopPropagation();
     const next = !active;
     if (onToggle) return onToggle(next);
-    setBookmarked(trialId, next, toTrialSnapshot(trial), { sourceThreadId, sourceSearchId });
+    const ok = setBookmarked(trialId, next, toTrialSnapshot(trial), { sourceThreadId, sourceSearchId });
+    if (!ok) return show(next ? "Couldn't save bookmark" : "Couldn't remove bookmark", "info");
     show(next ? "Saved to Bookmarks" : "Removed from Bookmarks", next ? "success" : "info");
   };
 

@@ -23,6 +23,15 @@ export function toTrialSnapshot(trial: Trial): TrialSnapshot | undefined {
 const PREFIX = "trialchat:bookmark:";
 export const BOOKMARK_EVENT = "trialchat:bookmarks-changed";
 const keyFor = (userId: string, trialId: string) => `${PREFIX}${encodeURIComponent(userId)}:${encodeURIComponent(trialId)}`;
+/** `crypto.randomUUID` only exists in secure contexts (HTTPS/localhost) — not e.g. a dev server opened over LAN on an iPad. */
+function newBookmarkId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 export function readBookmarks(storage: Storage, userId: string): TrialBookmark[] {
   const prefix = `${PREFIX}${encodeURIComponent(userId)}:`;
   const result: TrialBookmark[] = [];
@@ -40,7 +49,7 @@ export function readBookmarks(storage: Storage, userId: string): TrialBookmark[]
 export function addTrialBookmark(storage: Storage, userId: string, trialId: string, trial?: TrialSnapshot, provenance: Pick<TrialBookmark, "sourceThreadId" | "sourceSearchId"> = {}) {
   const key = keyFor(userId, trialId);
   if (storage.getItem(key)) return;
-  const bookmark: TrialBookmark = { id: crypto.randomUUID(), userId, trialId, createdAt: new Date().toISOString(), ...(trial ? { trial } : {}), ...provenance };
+  const bookmark: TrialBookmark = { id: newBookmarkId(), userId, trialId, createdAt: new Date().toISOString(), ...(trial ? { trial } : {}), ...provenance };
   storage.setItem(key, JSON.stringify(bookmark));
 }
 export function removeTrialBookmark(storage: Storage, userId: string, trialId: string) {

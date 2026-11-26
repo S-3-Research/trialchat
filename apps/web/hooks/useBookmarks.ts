@@ -25,13 +25,18 @@ export function useBookmarks() {
       window.removeEventListener("focus", refresh);
     };
   }, [refresh]);
-  const setBookmarked = (trialId: string, value: boolean, trial?: TrialSnapshot, provenance?: Pick<TrialBookmark, "sourceThreadId" | "sourceSearchId">) => {
+  /** Returns whether the change was persisted. */
+  const setBookmarked = (trialId: string, value: boolean, trial?: TrialSnapshot, provenance?: Pick<TrialBookmark, "sourceThreadId" | "sourceSearchId">): boolean => {
     try {
       const userId = getOrCreateGuestUserId();
       if (value) addTrialBookmark(localStorage, userId, trialId, trial, provenance);
       else removeTrialBookmark(localStorage, userId, trialId);
       window.dispatchEvent(new Event(BOOKMARK_EVENT));
-    } catch { setError("Could not save your bookmark. Please try again."); }
+      return true;
+    } catch {
+      setError("Could not save your bookmark. Please try again.");
+      return false;
+    }
   };
   const restoreBookmark = (bookmark: TrialBookmark) => {
     try {

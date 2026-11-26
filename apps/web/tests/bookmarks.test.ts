@@ -21,6 +21,15 @@ describe("global bookmarks and independent snapshots", () => {
     expect(readBookmarks(store, "user-a")).toEqual([]);
     expect(readBookmarks(store, "user-b")).toHaveLength(1);
   });
+  it("still saves outside secure contexts, where crypto.randomUUID is unavailable", () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: real.getRandomValues.bind(real) });
+    const store = storage();
+    addTrialBookmark(store, "user", "NCT00000001");
+    vi.unstubAllGlobals();
+    const [bookmark] = readBookmarks(store, "user");
+    expect(bookmark.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
   it("freezes each thread's membership and trial data across later bookmark changes", () => {
     const store = storage();
     for (const id of ["A", "B", "C"]) addTrialBookmark(store, "user", id, { id, title: `Title ${id}` });
