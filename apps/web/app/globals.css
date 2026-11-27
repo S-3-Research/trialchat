@@ -30,11 +30,13 @@
   }
 }
 
-/* Compact top chrome on the Chat page on short phone screens (portrait
-   phones, or any phone in landscape). Header.tsx marks the page with
-   `data-chat-route` and swaps the full header for a tap-to-expand strip. */
+/* Phone layout of the Chat page (any phone portrait, or landscape): no full
+   header (the logo menu in the pane titles stands in, AppMenu.tsx) and
+   edge-to-edge panes. Tablets and narrow desktop windows keep the full
+   header and card panes. Header.tsx marks the page with `data-chat-route`.
+   Keep in sync with COMPACT_CHAT_QUERY (hooks/useIsCompactChat.ts). */
 @custom-variant chat-compact {
-  @media (pointer: coarse) and (width < 48rem) and (height < 56rem), (pointer: coarse) and (height < 32rem) {
+  @media (pointer: coarse) and (width < 48rem), (pointer: coarse) and (height < 32rem) {
     html:has([data-chat-route]) & {
       @slot;
     }

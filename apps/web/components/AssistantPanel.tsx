@@ -62,6 +62,7 @@ import {
 import { toChatStarterPrompts } from "@/lib/types/prompts";
 import { getScopedPrompts } from "@/lib/scopedPrompts";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useIsCompactChat } from "@/hooks/useIsCompactChat";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { INTAKE_STORAGE_KEY, type IntakeData } from "@/lib/types/intake";
 import { useVoiceInputMode } from "@/contexts/VoiceInputModeContext";
@@ -92,10 +93,10 @@ const SHEET_EXIT_MS = 200;
  */
 const PANEL_CARD_BASE =
   "rounded-[28px] overflow-hidden border border-slate-200/70 dark:border-slate-700/60";
-// Mobile: each pane is edge-to-edge with no card chrome; it only turns into a
-// rounded card mid-switch (radius set inline by useTabCarousel). With the
-// compact header, panes run to the top of the screen; the app menu lives
-// in their titles (AppMenu.tsx).
+// Phones: each pane is edge-to-edge with no card chrome; it only turns into a
+// rounded card mid-switch (radius set inline by useTabCarousel). Panes run
+// to the top of the screen; the app menu lives in their titles (AppMenu.tsx).
+// Tablets / narrow windows keep PANEL_CARD_CLASS panes under the full header.
 const MOBILE_PANE_CLASS = "overflow-hidden bg-white dark:bg-[#181D26]";
 const PANEL_CARD_CLASS = `${PANEL_CARD_BASE} bg-white dark:bg-[#181D26] shadow-[0_30px_70px_-24px_rgba(30,41,59,0.25)] dark:shadow-[0_30px_70px_-24px_rgba(0,0,0,0.6)]`;
 // Chat while it sits beside the Trial Panel ("dual"): a quieter, flat
@@ -601,7 +602,11 @@ function AssistantPanelBody({
   // drawer opened from either pane's header.
   const [mobileTab, setMobileTab] = useState<MobileTab>("trials");
   const [mobileSheet, setMobileSheet] = useState<"history" | null>(null);
-  const carousel = useTabCarousel(isMobile, mobileTab, setMobileTab);
+  // Phone (edge-to-edge panes) vs. tablet (card panes, full header) within the mobile layout.
+  const compact = useIsCompactChat();
+  const fullBleed = isMobile && compact;
+  const mobilePaneClass = fullBleed ? MOBILE_PANE_CLASS : PANEL_CARD_CLASS;
+  const carousel = useTabCarousel(isMobile, mobileTab, setMobileTab, { cardAtRest: !fullBleed });
   const swipeStageRef = useRef<HTMLDivElement>(null);
   // Wide chat content (tables) can ask for room: first widen the docked
   // column to CHAT_WIDEN_PERCENT, then — if it's already that wide (or the
@@ -834,7 +839,7 @@ function AssistantPanelBody({
          * `onToggleFullscreen`/`isFullscreen`.
          */}
       <MobileDockContext.Provider value={mobileDock}>
-      <div ref={swipeStageRef} className={`group/stage relative flex-1 min-w-0 h-full ${isMobile ? "overflow-hidden" : ""}`}>
+      <div ref={swipeStageRef} className={`group/stage relative flex-1 min-w-0 h-full ${fullBleed ? "overflow-hidden" : ""}`}>
         {(() => {
           // Trial Panel card. Positioned absolutely (rather than a flex
           // child) so its width and its visibility-driven slide/fade can
@@ -896,7 +901,7 @@ function AssistantPanelBody({
               <div
                 ref={carousel.trialsRef}
                 data-panel-card
-                className={`${isMobile ? MOBILE_PANE_CLASS : `${PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=trial]/stage:opacity-50 absolute inset-y-0 left-0 flex flex-col`}
+                className={`${isMobile ? mobilePaneClass : `${PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=trial]/stage:opacity-50 absolute inset-y-0 left-0 flex flex-col`}
                 style={{
                   width: trialWidth,
                   pointerEvents: trialHidden ? "none" : "auto",
@@ -987,7 +992,7 @@ function AssistantPanelBody({
               <div
                 ref={carousel.chatRef}
                 data-panel-card
-                className={`${isMobile ? MOBILE_PANE_CLASS : `${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=chat]/stage:opacity-50 absolute inset-y-0 right-0 flex flex-col`}
+                className={`${isMobile ? mobilePaneClass : `${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=chat]/stage:opacity-50 absolute inset-y-0 right-0 flex flex-col`}
                 style={{
                   width: chatWidth,
                   pointerEvents: chatHidden ? "none" : "auto",
@@ -1104,7 +1109,7 @@ function AssistantPanelBody({
 
         {/* Mobile Search History: a left drawer over both panes. */}
         {isMobile && mobileSheet === "history" && (
-          <div className={`absolute inset-0 z-30 flex flex-row-reverse ${sheetClosing ? "pointer-events-none" : ""}`}>
+          <div className={`absolute inset-0 z-30 flex flex-row-reverse ${fullBleed ? "" : "rounded-[28px] overflow-hidden"} ${sheetClosing ? "pointer-events-none" : ""}`}>
             <div
               ref={historyScrimRef}
               className={`flex-1 bg-black/30 ${

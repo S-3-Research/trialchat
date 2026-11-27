@@ -223,6 +223,7 @@ export const Thread: FC<{
       <GlassDock>
         <div className={`${CHAT_PADDING_X} pb-6 pt-5`}>
           {/* Mobile: the Trials button rides beside the composer (see MobileDock.tsx), so switching costs no height. */}
+          {/* Same width as the message column, so the composer lines up with the conversation. */}
           <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH} flex items-end gap-2`}>
             <DockTrialsButton />
             <div className="flex-1 min-w-0">

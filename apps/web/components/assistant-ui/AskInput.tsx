@@ -23,6 +23,9 @@ import { VOICE_INPUT_ERROR_EVENT } from "@/lib/voiceDictationAdapters";
  * dock (both `StandaloneAskInput`, local draft + send callback). They share
  * these classes so they stay pixel-identical.
  */
+/** Width cap for the ask rows outside Chat (Trials list, details), centred: wide panes (tablet, fullscreen) shouldn't stretch the box. The Chat composer follows its message column instead. */
+export const ASK_ROW_CLASS = "mx-auto w-full max-w-2xl";
+
 // Text inputs are 16px on touch devices: iOS zooms the page into anything smaller on focus.
 export const ASK_PILL_CLASS =
   "flex flex-col justify-center gap-1.5 min-h-14 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-3 pr-2.5 py-2 focus-within:border-blue-400 dark:focus-within:border-blue-500 transition-colors shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)]";

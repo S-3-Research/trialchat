@@ -13,7 +13,7 @@ import {
 import { ChevronRight, LayoutList, MessageSquareText } from "lucide-react";
 import { useAui } from "@assistant-ui/react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
-import { StandaloneAskInput } from "@/components/assistant-ui/AskInput";
+import { ASK_ROW_CLASS, StandaloneAskInput } from "@/components/assistant-ui/AskInput";
 
 export type MobileTab = "trials" | "chat";
 export type TabActivity = "running" | "unread" | null;
@@ -41,12 +41,13 @@ const cardness = (p: number) => easeOutCubic(clamp01(Math.min(p, 1 - p) / 0.28))
 /** Horizontal travel; overlaps the inset/expand phases so the motion never stalls between them. */
 const travel = (p: number) => easeInOutCubic(clamp01((p - 0.12) / 0.76));
 
-function frame(p: number) {
+function frame(p: number, cardAtRest = false) {
   const c = cardness(p);
   const s = travel(p);
   const scale = 1 - (1 - CARD_SCALE) * c;
   // Divided by scale so the visible radius is CARD_RADIUS_PX at full inset.
-  const borderRadius = `${(CARD_RADIUS_PX * c) / scale}px`;
+  // Panes that are already cards at rest keep their own CSS radius.
+  const borderRadius = cardAtRest ? "" : `${(CARD_RADIUS_PX * c) / scale}px`;
   return {
     trials: { transform: `translateX(${-s * 100}%) scale(${scale})`, borderRadius },
     chat: { transform: `translateX(${(1 - s) * 100}%) scale(${scale})`, borderRadius },
@@ -71,7 +72,12 @@ type DragHandlers = {
   onClickCapture: (e: ReactMouseEvent) => void;
 };
 
-export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: MobileTab) => void) {
+/**
+ * `cardAtRest`: tablets, where panes are cards under the full header — the
+ * switch then only dips, slides and settles back (no radius change), and
+ * cards may slide out through the page gutters.
+ */
+export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: MobileTab) => void, { cardAtRest = false } = {}) {
   const trialsRef = useRef<HTMLDivElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const pRef = useRef(tab === "chat" ? 1 : 0);
@@ -82,12 +88,14 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
   enabledRef.current = enabled;
   const setTabRef = useRef(setTab);
   setTabRef.current = setTab;
+  const cardAtRestRef = useRef(cardAtRest);
+  cardAtRestRef.current = cardAtRest;
 
   const apply = useCallback((p: number) => {
     pRef.current = p;
     const trials = trialsRef.current;
     const chat = chatRef.current;
-    const f = frame(p);
+    const f = frame(p, cardAtRestRef.current);
     if (p === 0 || p === 1) {
       // At rest the active pane has no transform (it would make the pane a
       // containing block for fixed-position descendants); the other one
@@ -131,16 +139,21 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
       (to === 1 ? chat : trials).animate({ opacity: [0, 1] }, { duration: 150, easing: "ease-out" });
       return;
     }
-    const frames = Array.from({ length: SAMPLES + 1 }, (_, k) => frame(from + ((to - from) * k) / SAMPLES));
+    const card = cardAtRestRef.current;
+    const frames = Array.from({ length: SAMPLES + 1 }, (_, k) => frame(from + ((to - from) * k) / SAMPLES, card));
     const timing: KeyframeAnimationOptions = { duration: Math.max(200, DURATION_MS * Math.abs(to - from)), easing: "linear", fill: "forwards" };
     trials.style.visibility = "";
     chat.style.visibility = "";
     // Transform and radius as separate effects so the transform one stays on the compositor.
     const list = [
       trials.animate(frames.map((f) => ({ transform: f.trials.transform })), timing),
-      trials.animate(frames.map((f) => ({ borderRadius: f.trials.borderRadius })), timing),
       chat.animate(frames.map((f) => ({ transform: f.chat.transform })), timing),
-      chat.animate(frames.map((f) => ({ borderRadius: f.chat.borderRadius })), timing),
+      ...(card
+        ? []
+        : [
+            trials.animate(frames.map((f) => ({ borderRadius: f.trials.borderRadius })), timing),
+            chat.animate(frames.map((f) => ({ borderRadius: f.chat.borderRadius })), timing),
+          ]),
     ];
     const r = { list, from, to };
     running.current = r;
@@ -338,7 +351,7 @@ export function TrialsAskDock({ placeholder }: { placeholder: string }) {
     .map((id) => search.results.find((t) => t.id === id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
   return (
-    <div className="flex flex-col">
+    <div className={`${ASK_ROW_CLASS} flex flex-col`}>
       <ChatStatusChip />
       <div className="flex items-end gap-2">
         <DockChatButton />

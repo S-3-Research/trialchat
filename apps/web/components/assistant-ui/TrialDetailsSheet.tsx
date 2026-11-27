@@ -13,7 +13,7 @@ import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
 import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
-import { GlassDock, StandaloneAskInput } from "./AskInput";
+import { ASK_ROW_CLASS, GlassDock, StandaloneAskInput } from "./AskInput";
 import { ChatStatusChip, DockChatButton } from "@/components/MobileDock";
 import type { AgentRoute } from "@/lib/agentRoute";
 
@@ -504,7 +504,7 @@ const ACTION_BTN =
 function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string, route?: AgentRoute) => void; actions?: ReactNode }) {
   const name = t.title ?? t.id ?? "this trial";
   return (
-    <div className={`${COLUMN} flex flex-col gap-2.5`}>
+    <div className={`${ASK_ROW_CLASS} flex flex-col gap-2.5`}>
       <ChatStatusChip />
       <ScrollRow className="gap-2">
         {onAsk && QUICK_QUESTIONS.map(({ label, question: q, Icon }) => (
