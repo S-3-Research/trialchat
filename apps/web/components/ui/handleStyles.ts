@@ -1,7 +1,6 @@
 /**
- * Shared look of the mobile "pull" handles (compact header handle in
- * Header.tsx, edge handles in AssistantPanel.tsx): a 16px-thick tab with a
- * 14px chevron, straddling the card edge (half in the 16px page gutter). A plain
+ * Look of the desktop panel edge tabs (PanelSplitter.tsx): a 16px-thick
+ * tab with a 14px chevron, straddling the card edge. A plain
  * color block, a step darker than the page, with a strong chevron (≈5:1 on
  * the fill) so it stays findable for low-vision users without shouting.
  */

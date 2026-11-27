@@ -62,6 +62,7 @@ export function BookmarkSnapshotPanel({ scope, headerActions, isFullscreen, onTo
       <TrialPanelShell
         title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "bookmarked" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`}
         ariaLabel="Trial Panel"
+        askPlaceholder="Ask about trials…"
         count={0}
         isFullscreen={isFullscreen}
         onToggleFullscreen={onToggleFullscreen}

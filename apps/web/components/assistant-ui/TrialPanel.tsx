@@ -473,7 +473,7 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
 
   return (
     <div className="relative w-full h-full">
-    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton}>
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton} askPlaceholder={results.length > 0 ? "Ask about trials…" : undefined} appMenu={!editingFilters}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex

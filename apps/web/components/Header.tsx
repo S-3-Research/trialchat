@@ -1,27 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, ChevronDown, CircleHelp, Home, Menu, Moon, Settings, Sun, UserRound } from "lucide-react";
+import { Menu } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ModeBadges } from "@/components/ModeBanner";
-import { useModeBanners } from "@/lib/modeBanners";
-import { HANDLE_IDLE_CLS } from "@/components/ui/handleStyles";
-
-const NAV_ITEMS = [
-  { href: "/", label: "Home", Icon: Home },
-  { href: "/faq", label: "FAQ", Icon: CircleHelp },
-  { href: "/bookmarks", label: "Bookmarks", Icon: Bookmark },
-  { href: "/settings", label: "Settings", Icon: Settings },
-] as const;
-
-/** Downward drag (px) on the compact header handle that opens the navigation. */
-const PULL_TO_EXPAND_PX = 16;
-const HANDLE_HINT_KEY = "compactNavHint:shown";
+import { AppMenuContent, LOGO_PATH, NAV_ITEMS } from "@/components/AppMenu";
 
 export default function Header() {
   const [showSignInNotice, setShowSignInNotice] = useState(false);
@@ -32,83 +20,24 @@ export default function Header() {
     setPreference(preference === "dark" ? "light" : "dark");
   };
 
-  // Chat on short phone screens (`chat-compact:` in globals.css): the header
-  // collapses to a chevron handle; tapping it or pulling it down drops the
-  // full header in as an overlay (content underneath never moves). Closes on
-  // scrim tap, Escape or navigation. An active mode (test/clinician) shows
-  // as a dot on the handle; its badge lives in the expanded header.
+  // Chat on short phone screens (`chat-compact:` in globals.css): this header
+  // is hidden and the logo menu in the Trials/Chat titles (AppMenu.tsx) stands
+  // in for it.
   const pathname = usePathname();
   const isChat = pathname?.startsWith("/chat") ?? false;
-  const [expanded, setExpanded] = useState(false);
-  useEffect(() => setExpanded(false), [pathname]);
-  const dragStartY = useRef<number | null>(null);
-  const modeActive = Object.values(useModeBanners()).some((m) => m.active);
-  const [hintHandle, setHintHandle] = useState(false);
-  useEffect(() => {
-    if (!isChat) return;
-    try {
-      if (sessionStorage.getItem(HANDLE_HINT_KEY)) return;
-      sessionStorage.setItem(HANDLE_HINT_KEY, "1");
-    } catch {}
-    setHintHandle(true);
-  }, [isChat]);
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
 
   return (
     <>
-    {isChat && (
-      // Visually a small tab (just a chevron; same part as the side edge
-      // handles, turned sideways) straddling the card's top edge, but the
-      // button's hit area spans the full width and 44px of height,
-      // overlapping the margins around it so it doesn't cost layout space.
-      <div className="hidden chat-compact:flex typing:hidden relative z-[45] h-4 flex-none justify-center">
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          onPointerDown={(e) => {
-            dragStartY.current = e.clientY;
-          }}
-          onPointerMove={(e) => {
-            if (dragStartY.current !== null && e.clientY - dragStartY.current > PULL_TO_EXPAND_PX) {
-              dragStartY.current = null;
-              setExpanded(true);
-            }
-          }}
-          onPointerUp={() => (dragStartY.current = null)}
-          onPointerCancel={() => (dragStartY.current = null)}
-          aria-expanded={expanded}
-          aria-label="Show navigation"
-          className="-my-3.5 flex h-11 w-full touch-none items-center justify-center"
-        >
-          <span className={`relative flex h-4 w-10 translate-y-2 items-center justify-center rounded-full shadow-sm shadow-slate-900/15 ${HANDLE_IDLE_CLS} ${hintHandle ? "motion-safe:animate-nav-handle-hint" : ""}`}>
-            <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
-            {modeActive && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />}
-          </span>
-        </button>
-      </div>
-    )}
-    {isChat && expanded && (
-      <div aria-hidden className="hidden chat-compact:block fixed inset-0 z-[55] bg-slate-900/20 animate-in fade-in-0 duration-200" onClick={() => setExpanded(false)} />
-    )}
     <header
       data-chat-route={isChat || undefined}
-      className={`typing:hidden flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out ${
-        !isChat ? "" : expanded
-          ? "chat-compact:fixed chat-compact:inset-x-0 chat-compact:top-0 chat-compact:z-[56] chat-compact:rounded-b-3xl chat-compact:border-b chat-compact:border-slate-200/80 chat-compact:dark:border-white/10 chat-compact:bg-slate-50/95 chat-compact:dark:bg-slate-950/95 chat-compact:backdrop-blur chat-compact:shadow-xl chat-compact:shadow-slate-900/10 chat-compact:animate-in chat-compact:fade-in-0 chat-compact:slide-in-from-top-4 chat-compact:duration-200"
-          : "chat-compact:hidden"
-      }`}
+      className={`typing:hidden flex-none page-container pt-4 md:pt-6 pb-4 flex items-center justify-between z-50 transition-all duration-300 ease-in-out ${isChat ? "chat-compact:hidden" : ""}`}
     >
       {/* Left: Logo Area */}
       <div className="flex items-center gap-3">
         <Link href="/" className="flex items-center gap-3 group">
             <div className="relative w-10 h-10 flex items-center justify-center bg-gradient-to-br from-slate-200 to-white dark:from-slate-700 dark:to-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-slate-700 dark:text-slate-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                    <path d={LOGO_PATH}></path>
                 </svg>
                 {/* Small AI Sparkle */}
                 <div className="absolute -top-1 -right-1 w-3 h-3 bg-blue-500 dark:bg-blue-400 rounded-full blur-[2px] animate-pulse"></div>
@@ -141,40 +70,7 @@ export default function Header() {
                     <Menu className="w-6 h-6" strokeWidth={1.5} />
                 </button>
              </DropdownMenu.Trigger>
-             <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  sideOffset={8}
-                  align="end"
-                  className="z-[60] w-56 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 py-1 shadow-lg shadow-slate-900/10 dark:shadow-black/40 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-0 zoom-in-95 duration-150"
-                >
-                  {NAV_ITEMS.map(({ href, label, Icon }) => (
-                    <DropdownMenu.Item key={href} asChild>
-                      <Link href={href} className="flex items-center gap-2 px-3 py-3 text-sm text-slate-700 dark:text-slate-200 outline-none data-[highlighted]:bg-slate-50 dark:data-[highlighted]:bg-slate-800">
-                        <Icon className="w-4 h-4 opacity-70" strokeWidth={1.5} />
-                        {label}
-                      </Link>
-                    </DropdownMenu.Item>
-                  ))}
-                  <DropdownMenu.Separator className="my-1 h-px bg-slate-200 dark:bg-slate-700/70" />
-                  <DropdownMenu.Item
-                    onSelect={toggleTheme}
-                    className="flex items-center gap-2 px-3 py-3 text-sm text-slate-700 dark:text-slate-200 outline-none cursor-pointer data-[highlighted]:bg-slate-50 dark:data-[highlighted]:bg-slate-800"
-                  >
-                    <Moon className="w-4 h-4 opacity-70 dark:hidden" strokeWidth={1.5} />
-                    <Sun className="w-4 h-4 opacity-70 hidden dark:block" strokeWidth={1.5} />
-                    <span className="dark:hidden">Dark mode</span>
-                    <span className="hidden dark:inline">Light mode</span>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    disabled
-                    className="flex items-center gap-2 px-3 py-3 text-sm text-slate-400 dark:text-slate-500 outline-none"
-                  >
-                    <UserRound className="w-4 h-4 opacity-70" strokeWidth={1.5} />
-                    Sign in
-                    <span className="ml-auto text-[11px]">Coming soon</span>
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-             </DropdownMenu.Portal>
+             <AppMenuContent align="end" />
         </DropdownMenu.Root>
 
         {/* Theme Toggle Button (Quick access) */}

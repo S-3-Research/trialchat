@@ -4,14 +4,26 @@ import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ToastScope, ToastSlot } from "@/components/ui/Toast";
+import { TrialsAskDock, useMobileDock } from "@/components/MobileDock";
+import { GlassDock } from "@/components/assistant-ui/AskInput";
+import { useScrolledPast } from "@/hooks/useScrolledPast";
+import { CompactAppMenu } from "@/components/AppMenu";
 
 // 24px, 32px from xl up (≥1280px, where both panels have room for it).
 export const PANEL_PADDING_X = "px-6 xl:px-8";
 /** Cancels PANEL_PADDING_X so a child (e.g. a result row) can span the panel edge to edge. */
 export const PANEL_BLEED_X = "-mx-6 xl:-mx-8";
+/** Same, for absolutely positioned overlays (hairlines, docks). */
+export const PANEL_BLEED_INSET_X = "-inset-x-6 xl:-inset-x-8";
+/**
+ * The panels' top-edge hairline: only drawn once content is scrolled under
+ * the header (bottom edges use the frosted GlassDock instead).
+ */
+export const scrollEdgeBorder = (scrolledUnder: boolean) =>
+  `transition-colors duration-150 ${scrolledUnder ? "border-slate-200/70 dark:border-slate-700/60" : "border-transparent"}`;
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, description, selfScrollingBody, scrollResetKey, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, description, selfScrollingBody, scrollResetKey, askPlaceholder, appMenu = true, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
@@ -41,6 +53,10 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   /** Scrolls the body back to the top whenever this value changes — e.g.
    * when the result list is swapped for its loading skeleton and back. */
   scrollResetKey?: unknown;
+  /** Mobile ask box placeholder (defaults to "Ask TrialChat…"). */
+  askPlaceholder?: string;
+  /** Logo menu before the title in the compact Chat header (see AppMenu.tsx). Off for sub-views like Edit filters. */
+  appMenu?: boolean;
   children: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -48,6 +64,9 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
     scrollRef.current?.scrollTo({ top: 0 });
   }, [scrollResetKey]);
   const hasWindowControls = !!(onToggleFullscreen || onClose);
+  // Mobile: the list scrolls under a frosted ask bar (see MobileDock.tsx), which runs to the pane's bottom edge.
+  const dock = !!useMobileDock() && !selfScrollingBody;
+  const listScrolled = useScrolledPast(scrollRef, 2, selfScrollingBody);
   // `@container` lets header actions (see AssistantPanel.tsx's
   // TrialPanelHeaderIcons) show text labels only when the panel is wide enough.
   // This panel's toasts float centered over the bottom of its body (see components/ui/Toast.tsx).
@@ -56,9 +75,10 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
       <ToastSlot />
     </div>
   );
-  return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className="@container w-full h-full flex flex-col pt-4 lg:pt-6 pb-6 typing:pt-3 typing:pb-3 min-w-0">
+  return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className={`@container w-full h-full flex flex-col pt-4 lg:pt-6 ${dock || selfScrollingBody ? "" : "pb-6 typing:pb-3"} typing:pt-3 min-w-0`}>
     <div className={`typing:hidden flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
+        {appMenu && <CompactAppMenu />}
         <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
         </h2>
@@ -90,25 +110,42 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
       // available box and the shared horizontal padding, nothing else
       // (no second scroll container, no second fade overlay stacked on
       // top of the child's own).
-      <div className={`relative flex-1 min-h-0 ${PANEL_PADDING_X}`}>{children}{toastStack}</div>
+      <div data-dock-host className={`relative flex-1 min-h-0 ${PANEL_PADDING_X}`}>
+        {children}
+        {/* Above the child's own GlassDock (TrialSearchStartForm's CTA bar). */}
+        <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4" style={{ bottom: "calc(var(--dock-h, 0px) + 0.75rem)" }}>
+          <ToastSlot />
+        </div>
+      </div>
     ) : (
       // The hairline separates the header zone (title + criteria) from the
-      // scrolling list. No top padding/fade here: list rows bring their own
-      // vertical padding and run edge to edge up to the line.
-      <div className="relative flex-1 min-h-0 border-t border-slate-200/70 dark:border-slate-700/60">
-        <div ref={scrollRef} className={`absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} pb-2`}>
+      // list once rows scroll under it. No top padding/fade here: list rows
+      // bring their own vertical padding and run edge to edge up to the line.
+      <div className={`relative flex-1 min-h-0 border-t ${scrollEdgeBorder(listScrolled)}`}>
+        <div ref={scrollRef} className={`absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X}`} style={{ paddingBottom: "calc(var(--dock-h, 0px) + 0.5rem)" }}>
           {children}
         </div>
         <BarScrollIndicator target={scrollRef} className="z-10" />
-        {/* Simple gradient-overlay fade instead of a `mask-image` on the
+        {/* Mobile: the frosted ask bar is the bottom edge. Otherwise a
+         * simple gradient-overlay fade instead of a `mask-image` on the
          * scroll container itself — a thin pointer-events-none div
          * layered on top of the scroll area's bottom edge, fading from the
          * panel's own background color to transparent. Matches the panel
          * chrome's bg (see AssistantPanel.tsx's `bg-white dark:bg-[#181D26]`
          * on the outer rounded-[32px] wrapper) so the fade reads as part of
          * the panel rather than a visible seam. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
-        {toastStack}
+        {dock ? (
+          <GlassDock above={toastStack}>
+            <div className={`${PANEL_PADDING_X} pt-5 pb-6`}>
+              <TrialsAskDock placeholder={askPlaceholder ?? "Ask TrialChat…"} />
+            </div>
+          </GlassDock>
+        ) : (
+          <>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
+            {toastStack}
+          </>
+        )}
       </div>
     )}
   </section></ToastScope>;

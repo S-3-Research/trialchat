@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowUp, MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
+  ArrowLeft, MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
   ChevronRight, Loader2, ArrowRight,
 } from "lucide-react";
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
@@ -12,7 +12,9 @@ import { ToastScope, ToastSlot } from "@/components/ui/Toast";
 import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
-import { PANEL_PADDING_X } from "./TrialPanelShell";
+import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
+import { GlassDock, StandaloneAskInput } from "./AskInput";
+import { ChatStatusChip, DockChatButton } from "@/components/MobileDock";
 import type { AgentRoute } from "@/lib/agentRoute";
 
 const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -303,7 +305,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
 
   return (
     <div className="relative flex-1 min-h-0">
-      <div ref={bodyRef} className={`@container absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} pt-2 pb-6 md:pt-6`}>
+      <div ref={bodyRef} className={`@container absolute inset-0 overflow-y-auto bar-scroll ${PANEL_PADDING_X} pt-2 md:pt-6`} style={{ paddingBottom: "calc(var(--dock-h, 0px) + 1.5rem)" }}>
         <div className={`${COLUMN} text-[0.9375rem] leading-relaxed text-slate-700 dark:text-slate-300`}>
           <div className="mb-6">
             <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -491,19 +493,19 @@ const QUICK_QUESTIONS = [
 
 /**
  * Footer of the sheet: ask Chat about this trial without leaving it — two
- * one-tap questions plus a free-text box styled like the Chat composer.
- * Every question names the trial explicitly, so it's scoped to it without
- * the trial having to be pinned first. Keyed by trial so the draft resets.
+ * one-tap questions plus the shared ask box (same as the Chat composer,
+ * dictation included). Every question names the trial explicitly, so it's
+ * scoped to it without the trial having to be pinned first. Keyed by trial
+ * so the draft resets.
  */
 const ACTION_BTN =
   "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 [@media(hover:none)]:py-2.5 text-[0.8125rem] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
 function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string, route?: AgentRoute) => void; actions?: ReactNode }) {
-  const [draft, setDraft] = useState("");
   const name = t.title ?? t.id ?? "this trial";
-  const question = draft.trim();
   return (
     <div className={`${COLUMN} flex flex-col gap-2.5`}>
+      <ChatStatusChip />
       <ScrollRow className="gap-2">
         {onAsk && QUICK_QUESTIONS.map(({ label, question: q, Icon }) => (
           <button
@@ -519,33 +521,18 @@ function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean;
         ))}
         {actions}
       </ScrollRow>
-      {onAsk && <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!question || disabled) return;
-          onAsk(`About "${name}"${t.id && t.title ? ` (${t.id})` : ""}: ${question}`);
-          setDraft("");
-        }}
-        className="flex items-center gap-2 h-14 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-5 pr-2.5 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)] focus-within:border-blue-400 dark:focus-within:border-blue-500 transition-colors"
-      >
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          disabled={disabled}
-          aria-label="Ask about this trial"
-          placeholder={disabled ? "Waiting for the current answer…" : "Ask about this trial…"}
-          className="flex-1 min-w-0 bg-transparent outline-none py-2 text-[15px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:cursor-not-allowed"
-        />
-        <button
-          type="submit"
-          disabled={disabled || !question}
-          aria-label="Send question"
-          className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-30 disabled:hover:bg-blue-600 transition-colors"
-        >
-          <ArrowUp className="w-4 h-4" strokeWidth={2.25} />
-        </button>
-      </form>}
+      {onAsk && (
+        <div className="flex items-end gap-2">
+          <DockChatButton />
+          <div className="flex-1 min-w-0">
+            <StandaloneAskInput
+              ariaLabel="Ask about this trial"
+              placeholder="Ask about this trial…"
+              onSend={(question) => onAsk(`About "${name}"${t.id && t.title ? ` (${t.id})` : ""}: ${question}`)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -650,8 +637,6 @@ export function TrialDetailsSheet({
       // `inert` while closed: the parked sheet keeps its content (for the
       // slide-out) but must not be focusable or announced.
       inert={!open}
-      // Owns horizontal swipes while open (back); see useSwipeToReveal.
-      data-swipe-ignore={open || undefined}
       className={`absolute inset-0 z-20 flex flex-col bg-white dark:bg-[#181D26] transition-[translate] duration-200 ease-out motion-reduce:transition-none ${
         open ? "translate-x-0" : "translate-x-full"
       }`}
@@ -659,9 +644,7 @@ export function TrialDetailsSheet({
       {t && (
         <ToastScope name="details">
           {/* One-line bar; the full title block scrolls with the body. */}
-          <div className={`@container shrink-0 ${PANEL_PADDING_X} pt-3.5 lg:pt-[22px] pb-3 border-b transition-colors duration-150 ${
-            titleHidden ? "border-slate-200/70 dark:border-slate-700/60" : "border-transparent"
-          }`}>
+          <div className={`@container shrink-0 ${PANEL_PADDING_X} pt-3.5 lg:pt-[22px] pb-3 border-b ${scrollEdgeBorder(titleHidden)}`}>
             <div className={`${COLUMN} flex items-center gap-3`}>
                 <button
                   ref={backRef}
@@ -698,16 +681,11 @@ export function TrialDetailsSheet({
             </div>
           </div>
 
+          {/* The body scrolls under the frosted ask bar; toasts float just above it. */}
+          <div className="relative flex-1 min-h-0 flex flex-col">
           <DetailsBody key={t.id ?? t.title} t={t} criteria={criteria} onUpdateCriteria={onUpdateCriteria} checking={checking} onTitleHiddenChange={setTitleHidden} />
-
-          {/* Toasts float just above the ask box, centered on the sheet. */}
-          <div className="relative z-10 h-0 shrink-0">
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
-              <ToastSlot active={open} />
-            </div>
-          </div>
-
-          <div className={`shrink-0 ${PANEL_PADDING_X} pt-3 pb-6 border-t border-slate-200/70 dark:border-slate-700/60`}>
+          <GlassDock above={<ToastSlot active={open} />}>
+          <div className={`${PANEL_PADDING_X} pt-5 pb-6`}>
             <AskBox
               key={t.id ?? t.title}
               t={t}
@@ -733,6 +711,8 @@ export function TrialDetailsSheet({
                 </>
               }
             />
+          </div>
+          </GlassDock>
           </div>
         </ToastScope>
       )}

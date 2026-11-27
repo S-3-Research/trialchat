@@ -2,7 +2,6 @@
 
 import type { FC, ComponentProps } from "react";
 import { useEffect, useRef, useState } from "react";
-import { VOICE_INPUT_ERROR_EVENT } from "@/lib/voiceDictationAdapters";
 import {
   ThreadPrimitive,
   ComposerPrimitive,
@@ -13,8 +12,6 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import {
-  ArrowUp,
-  Square,
   Copy,
   RotateCcw,
   Search,
@@ -28,7 +25,6 @@ import {
   Scale,
   Users,
   ArrowRight,
-  Mic,
   type LucideIcon,
 } from "lucide-react";
 import type { ChatStarterPrompt } from "@/lib/types/prompts";
@@ -37,6 +33,23 @@ import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { GetTrialsToolUI, WebSearchToolUI, KnowledgeBaseToolUI, ThinkingAccordion, ThinkingDots, ThreadThinkingIndicator } from "@/components/assistant-ui/tool-ui";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { DockTrialsButton } from "@/components/MobileDock";
+import {
+  GlassDock,
+  ASK_CANCEL_CLASS,
+  ASK_MIC_CLASS,
+  ASK_MIC_STOP_CLASS,
+  ASK_PILL_CLASS,
+  ASK_SEND_CLASS,
+  ASK_TEXTAREA_CLASS,
+  ASK_TRANSCRIPT_CLASS,
+  AskMicIcon,
+  AskScopeChips,
+  AskSendIcon,
+  AskStopIcon,
+  VoiceInputError,
+  standaloneOwnsVoice,
+} from "@/components/assistant-ui/AskInput";
 
 /**
  * Thread UI built from native assistant-ui primitives, styled to match the
@@ -144,26 +157,28 @@ export const Thread: FC<{
   prompts: ChatStarterPrompt[];
   isScoped?: boolean;
 }> = ({ placeholder, greeting, prompts, isScoped = false }) => {
-  // Short top fade, matched by the viewport's `pt-3` so the first message
-  // starts just below it. (It used to be taller to clear a floating "Find
-  // matching trials" pill that no longer lives in the chat column.)
-  const topInset = "0.75rem";
   // Drives TrialPanelChangeNotice's pruning (see that component's doc
   // comment) — needs the live message count to detect "a new message
   // has been appended since this notice fired".
   const messageCount = useAuiState((s) => s.thread.messages.length);
   const viewportRef = useRef<HTMLDivElement>(null);
+  // Chat keeps a lighter top edge than the Trial Panel: messages fade out
+  // under the header (same 1.25rem as GlassDock's fade) instead of meeting a
+  // hairline. The composer floats in a frosted GlassDock that messages scroll
+  // under (the viewport pads by its `--dock-h`); `pt-5` matches the fade so
+  // the first message starts just below it.
   return (
-    <ThreadPrimitive.Root className="@container flex flex-col h-full w-full bg-transparent">
+    <ThreadPrimitive.Root className="@container relative flex flex-col h-full w-full bg-transparent">
       {/* Non-scrolling wrapper so the bar indicator can sit beside (not
-          inside, and not under the fade mask of) the scrolling viewport. */}
+          inside) the scrolling viewport. */}
       <div className="relative flex-1 min-h-0 flex flex-col">
       <ThreadPrimitive.Viewport
         ref={viewportRef}
-        className={`flex-1 min-h-0 overflow-y-auto bar-scroll ${CHAT_PADDING_X} pb-4 pt-3 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
+        className={`flex-1 min-h-0 overflow-y-auto bar-scroll ${CHAT_PADDING_X} pt-5 ${isScoped ? "mt-2" : "mt-0"} flex flex-col`}
         style={{
-          maskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
-          WebkitMaskImage: `linear-gradient(to bottom, transparent, black ${topInset}, black calc(100% - 2rem), transparent 100%)`,
+          paddingBottom: "calc(var(--dock-h, 0px) + 1rem)",
+          maskImage: "linear-gradient(to bottom, transparent, black 1.25rem)",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent, black 1.25rem)",
         }}
       >
         <ThreadPrimitive.Empty>
@@ -205,11 +220,17 @@ export const Thread: FC<{
       <BarScrollIndicator target={viewportRef} />
       </div>
 
-      <div className={`shrink-0 ${CHAT_PADDING_X} pb-6 pt-2`}>
-        <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH}`}>
-          <Composer placeholder={placeholder} />
+      <GlassDock>
+        <div className={`${CHAT_PADDING_X} pb-6 pt-5`}>
+          {/* Mobile: the Trials button rides beside the composer (see MobileDock.tsx), so switching costs no height. */}
+          <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH} flex items-end gap-2`}>
+            <DockTrialsButton />
+            <div className="flex-1 min-w-0">
+              <Composer placeholder={placeholder} />
+            </div>
+          </div>
         </div>
-      </div>
+      </GlassDock>
     </ThreadPrimitive.Root>
   );
 };
@@ -381,22 +402,6 @@ const AssistantMessage: FC = () => {
   );
 };
 
-/** Dictation adapters report failures (mic blocked, transcription failed, nothing heard) via VOICE_INPUT_ERROR_EVENT. */
-const VoiceInputError: FC = () => {
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onError = (e: Event) => {
-      setMessage((e as CustomEvent<string>).detail);
-      clearTimeout(timer);
-      timer = setTimeout(() => setMessage(null), 5000);
-    };
-    window.addEventListener(VOICE_INPUT_ERROR_EVENT, onError);
-    return () => { window.removeEventListener(VOICE_INPUT_ERROR_EVENT, onError); clearTimeout(timer); };
-  }, []);
-  return message ? <p role="alert" className="px-2 text-[13px] text-red-600 dark:text-red-400">{message}</p> : null;
-};
-
 const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
   const { search, toggleTrialSelection, markTrialAsked } = useTrialSearch();
   const scopedTrials = (search.selectedTrialIds ?? [])
@@ -420,40 +425,23 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
       onSubmit={markScopedTrialsAsked}
       // Same pill as the Trial details ask box: 56px tall for one line
       // (grows with multi-line input), 20px text inset.
-      className="flex flex-col justify-center gap-1.5 min-h-14 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-3 pr-2.5 py-2 focus-within:border-blue-400 dark:focus-within:border-blue-500 transition-colors shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)]">
-      {scopedTrials.length > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap px-2 pt-1">
-          {scopedTrials.map((trial) => (
-            <span
-              key={trial.id}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 rounded-full pl-2.5 pr-1.5 py-1 max-w-full"
-            >
-              <span className="truncate">
-                Re: {trial.title ?? trial.id}
-              </span>
-              <Tooltip label="Clear trial scope">
-                <button
-                  type="button"
-                  aria-label="Clear trial scope"
-                  onClick={() => trial.id && toggleTrialSelection(trial.id)}
-                  className="shrink-0 rounded-full p-0.5 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors"
-                >
-                  <span className="block w-3 h-3 leading-none text-center text-sm">×</span>
-                </button>
-              </Tooltip>
-            </span>
-          ))}
-        </div>
-      )}
+      className={ASK_PILL_CLASS}>
+      <AskScopeChips
+        scope={scopedTrials.map((trial) => ({
+          key: trial.id ?? trial.title ?? "",
+          label: trial.title ?? trial.id ?? "",
+          onRemove: () => trial.id && toggleTrialSelection(trial.id),
+        }))}
+      />
       <AuiIf condition={(s) => s.composer.dictation != null}>
-        <ComposerPrimitive.DictationTranscript className="px-2 text-[13px] text-blue-500 dark:text-blue-400 italic" />
+        <ComposerPrimitive.DictationTranscript className={ASK_TRANSCRIPT_CLASS} />
       </AuiIf>
-      <VoiceInputError />
+      <VoiceInputError accept={() => !standaloneOwnsVoice()} />
       <div className="flex items-end gap-1.5">
         <ComposerPrimitive.Input
           placeholder={scopedTrials.length > 0 ? "Ask about this trial…" : placeholder}
           rows={1}
-          className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[15px] leading-[1.5] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-40 px-2 py-[7px] sidebar-scrollbar"
+          className={ASK_TEXTAREA_CLASS}
         />
         {/* Native assistant-ui dictation — enabled whenever the runtime has a
             DictationAdapter configured (see lib/voiceDictationAdapters.ts).
@@ -466,9 +454,9 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
               <button
                 type="button"
                 aria-label="Start voice input"
-                className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-blue-600 hover:border-blue-300 dark:text-slate-500 dark:hover:text-blue-400 transition-colors disabled:opacity-30"
+                className={ASK_MIC_CLASS}
               >
-                <Mic className="w-4 h-4" strokeWidth={1.75} />
+                <AskMicIcon />
               </button>
             </ComposerPrimitive.Dictate>
           </Tooltip>
@@ -479,21 +467,21 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
               <button
                 type="button"
                 aria-label="Stop voice input"
-                className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full border border-blue-300 bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:border-blue-500/40 dark:text-blue-400 animate-pulse transition-colors"
+                className={ASK_MIC_STOP_CLASS}
               >
-                <Square className="w-3.5 h-3.5 fill-current" strokeWidth={0} />
+                <AskStopIcon />
               </button>
             </ComposerPrimitive.StopDictation>
           </Tooltip>
         </AuiIf>
         <ThreadPrimitive.If running>
-          <ComposerPrimitive.Cancel className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-slate-800 text-white hover:bg-slate-700 transition-colors">
-            <Square className="w-3.5 h-3.5 fill-current" strokeWidth={0} />
+          <ComposerPrimitive.Cancel className={ASK_CANCEL_CLASS} aria-label="Stop generating">
+            <AskStopIcon />
           </ComposerPrimitive.Cancel>
         </ThreadPrimitive.If>
         <ThreadPrimitive.If running={false}>
-          <ComposerPrimitive.Send className="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-30 disabled:hover:bg-blue-600 transition-colors">
-            <ArrowUp className="w-4 h-4" strokeWidth={2.25} />
+          <ComposerPrimitive.Send className={ASK_SEND_CLASS} aria-label="Send message">
+            <AskSendIcon />
           </ComposerPrimitive.Send>
         </ThreadPrimitive.If>
       </div>

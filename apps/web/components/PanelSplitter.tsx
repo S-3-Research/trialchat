@@ -238,7 +238,7 @@ export function PanelEdgeTab({
 }: {
   side: "left" | "right";
   label: string;
-  /** Same cue as the mobile Chat edge handle: blue while replying (pulsing) or unread. */
+  /** Blue while Chat is replying (pulsing) or has an unread reply. */
   activity?: "running" | "unread" | null;
   onRestore: () => void;
 }) {
@@ -295,8 +295,7 @@ export function PanelEdgeTab({
           onRestore();
         }
       }}
-      // Same geometry as the mobile EdgeHandle: a 44px hit area whose 16px
-      // pill straddles the card edge (centered on it).
+      // A 44px hit area whose 16px pill straddles the card edge (centered on it).
       className={`absolute top-1/2 z-20 hidden lg:flex h-16 w-11 touch-none cursor-grab active:cursor-grabbing items-center ${
         side === "right" ? "-right-4 justify-end pr-2" : "-left-4 justify-start pl-2"
       } group/tab outline-none`}

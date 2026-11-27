@@ -10,6 +10,10 @@ import { readMatchProfile } from "@/lib/matchProfile";
 import { routedMessage } from "@/lib/agentRoute";
 import { criteriaToSearchArgs } from "./TrialSearchChatBridge";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
+import { DockChatButton } from "@/components/MobileDock";
+import { GlassDock } from "./AskInput";
+import { PANEL_BLEED_INSET_X, PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
+import { useScrolledPast } from "@/hooks/useScrolledPast";
 
 /**
  * Inline "start a search" form shown in the Trial Panel's empty state —
@@ -62,7 +66,7 @@ const RADIUS_OPTIONS = [25, 50, 100, 200] as const;
 const LABEL_TEXT_CLS = "text-sm font-medium text-slate-700 dark:text-slate-200";
 const LABEL_ROW_CLS = "flex items-center justify-between h-6 mb-1.5";
 const LABEL_CLS = `${LABEL_ROW_CLS} ${LABEL_TEXT_CLS}`;
-const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] leading-normal text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
+const FIELD_CLS = "w-full rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base pointer-fine:text-[15px] leading-normal text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-500/30 transition-all";
 // Native arrow replaced by <Select>'s own chevron so its right inset matches the text inset.
 const SELECT_CLS = FIELD_CLS.replace("px-4", "appearance-none cursor-pointer pl-4 pr-10");
 
@@ -214,6 +218,7 @@ export function TrialSearchStartForm({
 
     const rootRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const scrolledUnder = useScrolledPast(scrollRef);
     const pinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => () => {
@@ -281,9 +286,9 @@ export function TrialSearchStartForm({
         // TrialPanel.tsx by giving that wrapper `h-full` too, but this
         // component intentionally doesn't assume that — if you add a new
         // call site, make sure its immediate parent has a definite height.
-        <div ref={rootRef} onFocus={handleFocus} onBlur={handleBlur} onKeyDown={handleKeyDown} className="h-full flex flex-col">
+        <div ref={rootRef} onFocus={handleFocus} onBlur={handleBlur} onKeyDown={handleKeyDown} className="relative h-full flex flex-col">
             <div className="relative flex-1 min-h-0">
-                <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto bar-scroll px-2 pt-2 pb-2">
+                <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto bar-scroll px-2 pt-2" style={{ paddingBottom: "calc(var(--dock-h, 0px) + 0.5rem)" }}>
                 {/* Rows below reflow on the form's own width (container queries), not the viewport's —
                     the panel can be narrow on a wide screen (dual layout, resized chat). */}
                 <div className="@container flex flex-col gap-5 pb-2">
@@ -297,7 +302,7 @@ export function TrialSearchStartForm({
                         onChange={(e) => setConditions(e.target.value)}
                         placeholder="e.g. Alzheimer's disease"
                         enterKeyHint="next"
-                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-base md:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-base pointer-fine:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
                     />
                     <div className="flex flex-wrap gap-1.5 px-3 pb-2">
                         {CONDITION_PRESETS.map((preset) => {
@@ -392,7 +397,7 @@ export function TrialSearchStartForm({
                 ) : (
                     // Single row (min · slider · max) with the same border/padding
                     // as the exact input, so switching modes keeps the height.
-                    <div className="flex items-center gap-3 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base md:text-[15px] leading-normal text-slate-800 dark:text-slate-100 tabular-nums">
+                    <div className="flex items-center gap-3 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-4 py-2 text-base pointer-fine:text-[15px] leading-normal text-slate-800 dark:text-slate-100 tabular-nums">
                         <span className="shrink-0 w-7 text-right">{minAge}</span>
                         <div className="dual-range-slider flex-1">
                             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-slate-200 dark:bg-slate-700" />
@@ -546,14 +551,9 @@ export function TrialSearchStartForm({
             </div>
             </div>
                 </div>
-                {/* Simple gradient-overlay fade (matches TrialPanelShell's
-                    approach) instead of a mask-image on the scroll
-                    container — fades from this form's own background
-                    (transparent, so it inherits whatever's behind it:
-                    TrialPanelShell's scroll area, itself already faded at
-                    its own edges) to fully transparent. */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-white dark:from-[#181D26] to-transparent" />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />
+                {/* Same edge rule as the trial list and details: a full-width hairline once
+                    fields scroll under the header; the bottom edge is the CTA's frosted dock. */}
+                <div aria-hidden className={`pointer-events-none absolute top-0 ${PANEL_BLEED_INSET_X} border-t ${scrollEdgeBorder(scrolledUnder)}`} />
                 {/* Same bar indicator as the trials list. This box sits inside the shell's
                     PANEL_PADDING_X (24px, 32px at xl), so shift it out to the same 4px from the card edge. */}
                 <BarScrollIndicator target={scrollRef} className="-right-5! xl:-right-7!" />
@@ -564,13 +564,15 @@ export function TrialSearchStartForm({
           calling the trial-search API directly (spec: structured Panel
           actions normally bypass the LLM, but this entry point is
           explicitly routed through Chat per the "shortest path" design).
-          Pinned to the bottom of the panel, outside the scrollable filter
-          area above, so it's always reachable without scrolling.
+          Pinned to the bottom of the panel in a frosted dock the filter
+          fields scroll under, so it's always reachable without scrolling.
           Cancelling back out of refine mode is handled above the filter
           list instead (same spot/style as the "Edit filters" link that
           opened it — see TrialPanel.tsx's CriteriaRow), so this bar only
           ever needs the one submit action. */}
-            <div className="typing:hidden shrink-0 pt-3 flex items-stretch gap-2">
+            <div className="typing:hidden">
+            <GlassDock insetClass={PANEL_BLEED_INSET_X}>
+            <div className={`${PANEL_PADDING_X} pt-5 pb-6 flex items-stretch gap-2`}>
                 {/* Same look as the home-page Match modal's CTA (shimmering gradient
                     border, white fill, gradient label), sized to the Chat composer
                     (56px tall, 26px radius). The radius goes inline on the
@@ -609,6 +611,10 @@ export function TrialSearchStartForm({
                         )}
                     </button>
                 </div>
+                {/* Mobile: the way to Chat from here, sharing the CTA's row instead of floating over it. */}
+                <DockChatButton />
+            </div>
+            </GlassDock>
             </div>
         </div>
     );
