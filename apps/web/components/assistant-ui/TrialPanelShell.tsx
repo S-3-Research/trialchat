@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
-import { PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, PanelRightClose } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ToastScope, ToastSlot } from "@/components/ui/Toast";
-import { TrialsAskDock, useMobileDock } from "@/components/MobileDock";
+import { TrialsAskDock, useMobileDock, type DockDetail } from "@/components/MobileDock";
 import { GlassDock } from "@/components/assistant-ui/AskInput";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 import { CompactAppMenu } from "@/components/AppMenu";
@@ -22,24 +22,40 @@ export const PANEL_BLEED_INSET_X = "-inset-x-6 xl:-inset-x-8";
 export const scrollEdgeBorder = (scrolledUnder: boolean) =>
   `transition-colors duration-150 ${scrolledUnder ? "border-slate-200/70 dark:border-slate-700/60" : "border-transparent"}`;
 
+/**
+ * Bottom ask bar spacing. Phones keep it tight — 12px around the 56px box,
+ * plus the home-indicator inset — so the list and details keep their room.
+ */
+export const DOCK_PADDING_Y = "pt-5 pb-6 chat-compact:pt-3 chat-compact:pb-[max(0.75rem,env(safe-area-inset-bottom))]";
+
+/**
+ * The Trials ask bar (mobile, desktop with Chat minimized), rendered once
+ * over both the list and the details sheet — render it last inside their
+ * shared `data-dock-host` wrapper. The sheet slides beneath it, so the box
+ * never moves; with details open its questions are about that trial (see TrialsAskDock).
+ */
+export function TrialsDock({ placeholder = "Ask TrialChat…", detail, hidden }: { placeholder?: string; detail?: DockDetail; hidden?: boolean }) {
+  if (!useMobileDock() || hidden) return null;
+  return (
+    <GlassDock>
+      <div className={`${PANEL_PADDING_X} ${DOCK_PADDING_Y}`}>
+        <TrialsAskDock placeholder={placeholder} detail={detail} />
+      </div>
+    </GlassDock>
+  );
+}
+
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen, onToggleFullscreen, headerActions, description, selfScrollingBody, scrollResetKey, askPlaceholder, appMenu = true, children }: {
+export function TrialPanelShell({ title, ariaLabel, count, onClose, onBack, headerActions, description, selfScrollingBody, scrollResetKey, appMenu = true, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
   count: number;
   onClose?: () => void;
-  /** Whether this panel is currently the sole visible panel (desktop
-   * layoutMode === "trial-full"/"chat-full" — see AssistantPanel.tsx).
-   * Only meaningful together with `onToggleFullscreen`. */
-  isFullscreen?: boolean;
-  /** Toggles this panel between the default dual-panel layout and taking
-   * over the whole surface. Rendered as its own Maximize2/Minimize2
-   * button. */
-  onToggleFullscreen?: () => void;
   /** Extra controls rendered to the right of the title (e.g. the Trial
    * Panel's New Search / Search History icon row). Rendered alongside
-   * `onClose`/`onToggleFullscreen` if supplied. */
+   * `onClose` if supplied. Window controls (expand / hide) live on the
+   * Chat card only — see AssistantPanel.tsx. */
   headerActions?: ReactNode;
   description?: ReactNode;
   /** Set when `children` already manages its own scrolling + top/bottom
@@ -53,8 +69,8 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   /** Scrolls the body back to the top whenever this value changes — e.g.
    * when the result list is swapped for its loading skeleton and back. */
   scrollResetKey?: unknown;
-  /** Mobile ask box placeholder (defaults to "Ask TrialChat…"). */
-  askPlaceholder?: string;
+  /** A sub-view (e.g. Edit filters): a back arrow before the title, in place of the logo menu. */
+  onBack?: () => void;
   /** Logo menu before the title in the compact Chat header (see AppMenu.tsx). Off for sub-views like Edit filters. */
   appMenu?: boolean;
   children: ReactNode;
@@ -63,8 +79,7 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [scrollResetKey]);
-  const hasWindowControls = !!(onToggleFullscreen || onClose);
-  // Mobile: the list scrolls under a frosted ask bar (see MobileDock.tsx), which runs to the pane's bottom edge.
+  // Mobile / Chat minimized: the list scrolls under the frosted ask bar (TrialsDock, rendered by the caller over list and details), which runs to the pane's bottom edge.
   const dock = !!useMobileDock() && !selfScrollingBody;
   const listScrolled = useScrolledPast(scrollRef, 2, selfScrollingBody);
   // `@container` lets header actions (see AssistantPanel.tsx's
@@ -78,25 +93,20 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
   return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className={`@container w-full h-full flex flex-col pt-4 lg:pt-6 ${dock || selfScrollingBody ? "" : "pb-6 typing:pb-3"} typing:pt-3 min-w-0`}>
     <div className={`typing:hidden flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2.5 min-w-0">
-        {appMenu && <CompactAppMenu />}
+        {onBack ? (
+          <Tooltip label="Back to results">
+            <button type="button" onClick={onBack} aria-label="Back to results" className="-ml-1.5 shrink-0 rounded-lg p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+              <ArrowLeft className="w-5 h-5" strokeWidth={2} />
+            </button>
+          </Tooltip>
+        ) : appMenu && <CompactAppMenu />}
         <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
           {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
         </h2>
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {headerActions}
-        {headerActions && hasWindowControls && <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />}
-        {onToggleFullscreen && (
-          <Tooltip label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
-            <button
-              onClick={onToggleFullscreen}
-              aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={2} /> : <Maximize2 className="w-4 h-4" strokeWidth={2} />}
-            </button>
-          </Tooltip>
-        )}
+        {headerActions && onClose && <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />}
         {onClose && (
           <Tooltip label="Collapse trial panel">
             <button onClick={onClose} aria-label="Collapse trial panel" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><PanelRightClose className="w-4 h-4" strokeWidth={2} /></button>
@@ -104,7 +114,7 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
         )}
       </div>
     </div>
-    {description && <div className={`typing:hidden shrink-0 pb-3 ${PANEL_PADDING_X}`}>{description}</div>}
+    {description && <div className={`typing:hidden shrink-0 pb-1 ${PANEL_PADDING_X}`}>{description}</div>}
     {selfScrollingBody ? (
       // Child owns its own scroll region + fade — just give it the
       // available box and the shared horizontal padding, nothing else
@@ -135,11 +145,10 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, isFullscreen
          * on the outer rounded-[32px] wrapper) so the fade reads as part of
          * the panel rather than a visible seam. */}
         {dock ? (
-          <GlassDock above={toastStack}>
-            <div className={`${PANEL_PADDING_X} pt-5 pb-6`}>
-              <TrialsAskDock placeholder={askPlaceholder ?? "Ask TrialChat…"} />
-            </div>
-          </GlassDock>
+          // Toasts float just above the ask bar.
+          <div className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4" style={{ bottom: "calc(var(--dock-h, 0px) + 0.75rem)" }}>
+            <ToastSlot />
+          </div>
         ) : (
           <>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white dark:from-[#181D26] to-transparent" />

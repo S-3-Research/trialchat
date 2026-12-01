@@ -192,11 +192,11 @@ function ScrollableTable({ className, ...props }: ComponentPropsWithoutRef<"tabl
       {chatWiden && metrics.thumbWidth > 0 && (
         // Sits over the faded trailing edge, where hidden columns are hinted.
         <div className="absolute right-1 top-1 z-20">
-          <Tooltip label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Fullscreen chat"}>
+          <Tooltip label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Expand chat"}>
             <button
               type="button"
               onClick={chatWiden.widen}
-              aria-label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Fullscreen chat"}
+              aria-label={chatWiden.action === "widen" ? "Widen chat to see more columns" : "Expand chat"}
               className={cx(
                 "flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white/90 text-slate-500 shadow-sm backdrop-blur-sm transition-[opacity,color,background-color] duration-150",
                 "hover:bg-white hover:text-slate-800 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100",

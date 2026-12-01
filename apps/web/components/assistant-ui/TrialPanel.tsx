@@ -5,17 +5,16 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   PanelRight,
   Pencil,
-  X,
 } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
-import type { TrialSearchState } from "@/lib/types/trialSearch";
-import { TrialPanelShell, PANEL_PADDING_X } from "./TrialPanelShell";
+import { MAX_SELECTED_TRIALS, type TrialSearchState } from "@/lib/types/trialSearch";
+import { TrialsDock, TrialPanelShell, PANEL_PADDING_X } from "./TrialPanelShell";
 import { TrialCard, TrialListSkeleton, toTitleCase } from "./TrialCard";
 import { usePendingChatTrialSearch } from "./TrialSearchChatBridge";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { TrialSearchStartForm } from "./TrialSearchStartForm";
 import { TrialDetailsSheet } from "./TrialDetailsSheet";
-import { routedMessage } from "@/lib/agentRoute";
+import { routedMessage, type AgentRoute } from "@/lib/agentRoute";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { notify } from "@/components/ui/Toast";
 
@@ -74,7 +73,12 @@ function buildCriteriaChips(search: TrialSearchState): string[] {
   return chips;
 }
 
-function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCancel: () => void; editing: boolean }) {
+/**
+ * The current search at a glance — its criteria as chips — with the way
+ * into Edit filters on the right. (The chips go
+ * away while editing: the form itself shows every criterion.)
+ */
+function CriteriaRow({ onEdit }: { onEdit: () => void }) {
   const { search } = useTrialSearch();
   const chips = buildCriteriaChips(search);
   // Edited filters call the trial-search API directly and save straight
@@ -84,53 +88,34 @@ function CriteriaRow({ onEdit, onCancel, editing }: { onEdit: () => void; onCanc
   // backoff, but still a confusing few-seconds-delayed save). Simplest
   // fix: don't let the user open the editor mid-run at all.
   const isRunning = useAuiState((s) => s.thread.isRunning);
+  const busyTitle = isRunning ? "Wait for the current chat response to finish" : undefined;
 
   return (
-    <>
-      {/*
-       * Two-column layout — chip column wraps freely on its own, "Edit
-       * filters"/"Cancel" sits in a fixed right column, so a long/wrapping
-       * set of criteria chips never pushes or reflows the button's
-       * position. While editing, this same slot swaps to a "Cancel" link
-       * (same style/position) rather than the form's own Apply button row
-       * growing a second pinned-to-the-bottom button — keeps the control
-       * that opened edit mode as the one place to back out of it too.
-       */}
-      <div className="grid grid-cols-[1fr_auto] items-center gap-3 mt-1">
-        <ScrollRow className="gap-1.5">
-          {chips.map((chip) => (
-            <span
-              key={chip}
-              title={chip}
-              className="text-xs px-2 py-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 max-w-[14rem] truncate"
-            >
-              {toTitleCase(chip)}
-            </span>
-          ))}
-        </ScrollRow>
-        {editing ? (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="shrink-0 flex items-center pr-2 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+    <div className="grid grid-cols-[1fr_auto] items-center gap-3 mt-1">
+      <ScrollRow className="gap-1.5">
+        {chips.map((chip) => (
+          <span
+            key={chip}
+            title={chip}
+            className="text-xs px-2 py-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 max-w-[14rem] truncate"
           >
-            <X className="w-3 h-3" strokeWidth={2} />
-            Cancel
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onEdit}
-            disabled={isRunning}
-            title={isRunning ? "Wait for the current chat response to finish" : undefined}
-            className="shrink-0 flex items-center pr-2 gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline"
-          >
-            <Pencil className="w-3 h-3" strokeWidth={2} />
-            Edit filters
-          </button>
-        )}
+            {toTitleCase(chip)}
+          </span>
+        ))}
+      </ScrollRow>
+      <div className="flex shrink-0 items-center pr-2">
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={isRunning}
+          title={busyTitle}
+          className="flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:no-underline"
+        >
+          <Pencil className="w-3 h-3" strokeWidth={2} />
+          Edit filters
+        </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -191,10 +176,10 @@ function TrialPanelSkeleton() {
           Trial Panel
         </span>
       </div>
-      <div className={`shrink-0 pb-3 ${PANEL_PADDING_X}`}>
+      <div className={`shrink-0 pb-2 ${PANEL_PADDING_X}`}>
         <div className="animate-pulse h-8 w-full rounded-xl bg-slate-100 dark:bg-slate-800/60" />
       </div>
-      <div className={`flex-1 min-h-0 overflow-hidden ${PANEL_PADDING_X} pt-4`}>
+      <div className={`flex-1 min-h-0 overflow-hidden ${PANEL_PADDING_X} pt-3.5`}>
         <TrialListSkeleton count={3} />
       </div>
     </div>
@@ -221,7 +206,13 @@ function useDelayedFlag(on: boolean, delay = 150, minVisible = 300): boolean {
   return shown;
 }
 
-export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscreen }: { onAsk?: (question: string) => void; headerActions?: ReactNode; isFullscreen?: boolean; onToggleFullscreen?: () => void }) {
+export function TrialPanel({ onAsk, onScope, headerActions }: {
+  /** A question was sent to Chat: bring Chat forward once its answer starts (see AssistantPanel's `requestChatReveal`). */
+  onAsk?: (question: string) => void;
+  /** A trial was pinned as the next question's scope: move to the ask box on screen. */
+  onScope?: () => void;
+  headerActions?: ReactNode;
+}) {
   const aui = useAui();
   const remoteId = useAuiState((s) => s.optional.threadListItem?.remoteId);
   const {
@@ -230,16 +221,33 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     isHydrating,
     loadNextTrialSearchPage,
     toggleTrialSelection,
+    clearTrialSelection,
     markTrialAsked,
     clearAskedTrials,
     updateTrialSearch,
   } = useTrialSearch();
 
+  // Sends a question to Chat and asks for Chat to come forward once the
+  // answer starts (`onAsk`). A preset question ("Summarize" / "Explain
+  // eligibility", route `trial_qa`) names its one trial, so it first drops any
+  // pinned trials — otherwise they'd ride along as context and read as part of
+  // the question. The send waits a tick so the cleared pins are what gets
+  // staged for the run (see TrialSearchChatBridge).
+  const sendQuestion = (question: string, route?: AgentRoute) => {
+    onAsk?.(question);
+    if (route === "trial_qa" && (search.selectedTrialIds ?? []).length > 0) {
+      clearTrialSelection();
+      setTimeout(() => aui.thread.append(routedMessage(question, route)), 0);
+      return;
+    }
+    aui.thread.append(routedMessage(question, route));
+  };
+
   // Single subscription for the whole panel (not one per card) — the
-  // "locked" state (dim + disable every card not currently being asked
-  // about) is derived from the thread's run state, and clearing the
-  // "being asked" set is delayed ~1.5s after the run finishes so the
-  // amber pulse + dimming don't vanish the instant the answer streams in.
+  // "locked" state (preset questions wait while a reply runs) is derived
+  // from the thread's run state, and clearing the "being asked" set is
+  // delayed ~1.5s after the run finishes so the "Answering…" outline
+  // doesn't vanish the instant the answer streams in.
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const wasRunningRef = useRef(false);
   useEffect(() => {
@@ -435,14 +443,20 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
   if (isHydrating) return <TrialPanelSkeleton />;
 
   const { results, pagination, status } = search;
-  // Pins/unpins a trial as Chat context. When pinning, also bring Chat into
-  // view (mobile sheet / out of Trial-fullscreen) so the user can type.
+  // Pins/unpins a trial as Chat context (the ask box's "Re:" chip). When
+  // pinning, also put the caret in the ask box so the user can type; Chat
+  // stays where it is until they send.
   const selectForChat = (id: string) => {
-    if (!(search.selectedTrialIds ?? []).includes(id)) onAsk?.("");
+    const selected = search.selectedTrialIds ?? [];
+    if (!selected.includes(id) && selected.length < MAX_SELECTED_TRIALS) onScope?.();
     toggleTrialSelection(id);
   };
   const detailIndex = detailId ? results.findIndex((t) => t.id === detailId) : -1;
   const detailTrial = detailIndex >= 0 ? results[detailIndex] : undefined;
+  const askAboutDetail = (question: string, route?: AgentRoute) => {
+    if (detailTrial?.id) markTrialAsked(detailTrial.id);
+    sendQuestion(question, route);
+  };
   const prevId = detailIndex > 0 ? results[detailIndex - 1].id : undefined;
   const nextId = detailIndex >= 0 ? results[detailIndex + 1]?.id : undefined;
   const canLoadNext = detailIndex === results.length - 1 && pagination.hasNextPage && status === "success";
@@ -472,8 +486,9 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
     : "No matching trials";
 
   return (
-    <div className="relative w-full h-full">
-    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} headerActions={headerActions} description={status !== "idle" ? <CriteriaRow onEdit={() => setEditingFilters(true)} onCancel={() => setEditingFilters(false)} editing={editingFilters} /> : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton} askPlaceholder={results.length > 0 ? "Ask about trials…" : undefined} appMenu={!editingFilters}>
+    // `data-dock-host`: the shared ask bar (TrialsDock, last below) publishes its height here for both the list and the details sheet.
+    <div data-dock-host className="relative w-full h-full">
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} headerActions={headerActions} description={status !== "idle" && !editingFilters ? <CriteriaRow onEdit={() => setEditingFilters(true)} /> : undefined} onBack={editingFilters ? () => setEditingFilters(false) : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton} appMenu={!editingFilters}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex
@@ -492,7 +507,8 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
               className={`h-full ${isRunning ? "opacity-40 pointer-events-none transition-opacity" : "transition-opacity"}`}
               aria-busy={isRunning}
             >
-              <TrialSearchStartForm onSubmitted={() => onAsk?.("")} />
+              {/* A search, not a question: results land right here, so Chat stays where it is. */}
+              <TrialSearchStartForm />
             </div>
           )}
 
@@ -527,34 +543,30 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
           {!editingFilters && results.length === 0 && status === "success" && !showSkeleton && <EmptyState />}
 
           {!editingFilters && showSkeleton && (
-            <div className="pt-4" aria-busy>
+            <div className="pt-3.5" aria-busy>
               <span role="status" className="sr-only">Searching trials…</span>
               <TrialListSkeleton />
             </div>
           )}
 
           {!editingFilters && !showSkeleton && results.length > 0 && (
-          <div className="flex flex-col gap-3 pt-4" aria-busy={status === "loading-more"}>
+          // pt-3.5: room above the first card for its hover lift, shadow and "Answering…" outline (the scroll area would clip them).
+          <div className="flex flex-col gap-3 pt-3.5" aria-busy={status === "loading-more"}>
           {results.map((trial, i) => (
             <TrialCard
               key={trial.id ?? i}
               trial={trial}
               index={i}
               selected={(search.selectedTrialIds ?? []).includes(trial.id ?? "")}
-              asked={(search.askedTrialIds ?? []).includes(trial.id ?? "")}
+              // Pinned trials ride along as context on every run (see
+              // TrialSearchChatBridge), whichever control sent it — so they
+              // read as being asked about too, not just the trials a preset
+              // or the composer marked explicitly.
+              asked={(search.askedTrialIds ?? []).includes(trial.id ?? "") || (isRunning && (search.selectedTrialIds ?? []).includes(trial.id ?? ""))}
               locked={isRunning}
               onToggleSelect={() => trial.id && selectForChat(trial.id)}
               onAsked={() => trial.id && markTrialAsked(trial.id)}
-              onAsk={(question, route) => {
-                // Lets the parent (AssistantPanel.tsx) expand the
-                // collapsed chat column so the user actually sees the
-                // streamed answer, instead of it arriving behind a
-                // closed panel — falls back to appending directly if no
-                // `onAsk` override was supplied (e.g. bookmark snapshot
-                // callers that don't need this).
-                onAsk?.(question);
-                aui.thread.append(routedMessage(question, route));
-              }}
+              onAsk={sendQuestion}
               sourceThreadId={remoteId}
               sourceSearchId={search.id}
               onOpenDetails={trial.id ? () => openDetails(trial.id!) : undefined}
@@ -632,13 +644,24 @@ export function TrialPanel({ onAsk, headerActions, isFullscreen, onToggleFullscr
             }
           : undefined
       }
-      onAsk={(question, route) => {
-        if (detailTrial?.id) markTrialAsked(detailTrial.id);
-        onAsk?.(question);
-        aui.thread.append(routedMessage(question, route));
+      onAsk={askAboutDetail}
+      onPin={() => {
+        const id = detailTrial?.id;
+        const selected = search.selectedTrialIds ?? [];
+        if (!id) return false;
+        if (selected.includes(id)) return true;
+        if (selected.length >= MAX_SELECTED_TRIALS) return false;
+        toggleTrialSelection(id);
+        return true;
       }}
       sourceThreadId={remoteId}
       sourceSearchId={search.id}
+    />
+    <TrialsDock
+      placeholder={results.length > 0 ? "Ask about trials…" : undefined}
+      // The start form brings its own bottom bar (its CTA + the Chat button).
+      hidden={showingStartForm && !detailTrial}
+      detail={detailTrial ? { trial: detailTrial, onAsk: (question) => askAboutDetail(question) } : undefined}
     />
     </div>
   );

@@ -3,9 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { IntakeFormEdit, SettingsRow } from "@/components/IntakeFormEdit";
-import { ChoiceCard } from "@/components/intake/ChoiceCard";
-import { useVoiceInputMode, type VoiceInputMode } from "@/contexts/VoiceInputModeContext";
+import { IntakeFormEdit } from "@/components/IntakeFormEdit";
 import { PageShell, PageHeader, btnPrimary } from "@/components/page/Page";
 import type { IntakeData } from "@/lib/types/intake";
 import { INTAKE_STORAGE_KEY } from "@/lib/types/intake";
@@ -75,9 +73,7 @@ export default function SettingsPage() {
     <PageShell>
       {header}
       {intakeData ? (
-        <IntakeFormEdit initialData={intakeData} onSave={handleSave} isSaving={isSaving}>
-          <VoiceInputRow />
-        </IntakeFormEdit>
+        <IntakeFormEdit initialData={intakeData} onSave={handleSave} isSaving={isSaving} />
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 p-12 text-center">
           <h2 className="text-xl font-semibold">No preferences yet</h2>
@@ -86,24 +82,5 @@ export default function SettingsPage() {
         </div>
       )}
     </PageShell>
-  );
-}
-
-const VOICE_OPTIONS: { value: VoiceInputMode; label: string; description: string }[] = [
-  { value: "whisper", label: "High accuracy", description: "AI transcription — best for medical terms and longer messages" },
-  { value: "web-speech", label: "Standard", description: "Your browser's built-in speech recognition — faster, less accurate" },
-];
-
-/** Applies immediately (not part of the save bar), like the header's theme and font-size toggles. */
-function VoiceInputRow() {
-  const { mode, setMode } = useVoiceInputMode();
-  return (
-    <SettingsRow title="Voice input" description="How the microphone in chat turns speech into text. Applies immediately.">
-      <div role="radiogroup" aria-label="Voice input" className="grid gap-3 sm:grid-cols-3">
-        {VOICE_OPTIONS.map((o) => (
-          <ChoiceCard key={o.value} label={o.label} description={o.description} checked={mode === o.value} isDefault={o.value === "whisper"} onSelect={() => setMode(o.value)} />
-        ))}
-      </div>
-    </SettingsRow>
   );
 }

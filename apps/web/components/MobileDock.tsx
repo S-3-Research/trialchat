@@ -8,12 +8,15 @@ import {
   useMemo,
   useRef,
   type MouseEvent as ReactMouseEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ChevronRight, LayoutList, MessageSquareText } from "lucide-react";
-import { useAui } from "@assistant-ui/react";
+import { LayoutList, MessageSquareText } from "lucide-react";
+import { useAui, useAuiState } from "@assistant-ui/react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
-import { ASK_ROW_CLASS, StandaloneAskInput } from "@/components/assistant-ui/AskInput";
+import type { Trial } from "@/lib/types/trialSearch";
+import { ASK_RAISED_SHADOW, ASK_ROW_CLASS, StandaloneAskInput } from "@/components/assistant-ui/AskInput";
+import { ThinkingRing } from "@/components/ui/ThinkingRing";
 
 export type MobileTab = "trials" | "chat";
 export type TabActivity = "running" | "unread" | null;
@@ -41,16 +44,27 @@ const cardness = (p: number) => easeOutCubic(clamp01(Math.min(p, 1 - p) / 0.28))
 /** Horizontal travel; overlaps the inset/expand phases so the motion never stalls between them. */
 const travel = (p: number) => easeInOutCubic(clamp01((p - 0.12) / 0.76));
 
-function frame(p: number, cardAtRest = false) {
+/** Extra room past the page gutter for a card pane's soft shadow (PANEL_CARD_CLASS in AssistantPanel.tsx). */
+const CARD_SHADOW_PX = 64;
+
+/**
+ * `overshootPx`: how far past its own width a pane travels to be fully off
+ * screen. 0 for edge-to-edge panes; card panes (tablets) sit inside page
+ * gutters, so one width alone leaves the gutter-wide edge of the parked
+ * card (and its shadow) in view — which then blinked out when it was hidden
+ * at rest.
+ */
+function frame(p: number, cardAtRest = false, overshootPx = 0) {
   const c = cardness(p);
   const s = travel(p);
   const scale = 1 - (1 - CARD_SCALE) * c;
   // Divided by scale so the visible radius is CARD_RADIUS_PX at full inset.
   // Panes that are already cards at rest keep their own CSS radius.
   const borderRadius = cardAtRest ? "" : `${(CARD_RADIUS_PX * c) / scale}px`;
+  const shift = (fraction: number) => `translateX(calc(${fraction * 100}% + ${fraction * overshootPx}px))`;
   return {
-    trials: { transform: `translateX(${-s * 100}%) scale(${scale})`, borderRadius },
-    chat: { transform: `translateX(${(1 - s) * 100}%) scale(${scale})`, borderRadius },
+    trials: { transform: `${shift(-s)} scale(${scale})`, borderRadius },
+    chat: { transform: `${shift(1 - s)} scale(${scale})`, borderRadius },
   };
 }
 
@@ -90,12 +104,19 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
   setTabRef.current = setTab;
   const cardAtRestRef = useRef(cardAtRest);
   cardAtRestRef.current = cardAtRest;
+  // Measured from the panes' untransformed row (each card's parent spans it).
+  const overshoot = useCallback(() => {
+    const row = trialsRef.current?.parentElement;
+    if (!cardAtRestRef.current || !row) return 0;
+    const r = row.getBoundingClientRect();
+    return Math.max(r.left, window.innerWidth - r.right) + CARD_SHADOW_PX;
+  }, []);
 
   const apply = useCallback((p: number) => {
     pRef.current = p;
     const trials = trialsRef.current;
     const chat = chatRef.current;
-    const f = frame(p, cardAtRestRef.current);
+    const f = frame(p, cardAtRestRef.current, overshoot());
     if (p === 0 || p === 1) {
       // At rest the active pane has no transform (it would make the pane a
       // containing block for fixed-position descendants); the other one
@@ -116,7 +137,7 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
       el.style.transform = style.transform;
       el.style.borderRadius = style.borderRadius;
     }
-  }, []);
+  }, [overshoot]);
 
   /** Freezes an in-flight animation at its current progress. */
   const stop = useCallback(() => {
@@ -140,7 +161,8 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
       return;
     }
     const card = cardAtRestRef.current;
-    const frames = Array.from({ length: SAMPLES + 1 }, (_, k) => frame(from + ((to - from) * k) / SAMPLES, card));
+    const extra = overshoot();
+    const frames = Array.from({ length: SAMPLES + 1 }, (_, k) => frame(from + ((to - from) * k) / SAMPLES, card, extra));
     const timing: KeyframeAnimationOptions = { duration: Math.max(200, DURATION_MS * Math.abs(to - from)), easing: "linear", fill: "forwards" };
     trials.style.visibility = "";
     chat.style.visibility = "";
@@ -166,7 +188,7 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
       },
       () => {}
     );
-  }, [apply, stop]);
+  }, [apply, stop, overshoot]);
 
   const mounted = useRef(false);
   useLayoutEffect(() => {
@@ -260,17 +282,24 @@ export function useTabCarousel(enabled: boolean, tab: MobileTab, setTab: (tab: M
   return { trialsRef, chatRef, go, dragHandlers };
 }
 
-type MobileDockValue = {
+export type MobileDockValue = {
   go: (tab: MobileTab, focusComposer?: boolean) => void;
-  dragHandlers: DragHandlers;
+  /** Mobile only: horizontal drags on dock controls scrub the tab switch. */
+  dragHandlers?: DragHandlers;
   chatActivity: TabActivity;
   trialsActivity: TabActivity;
+  /** The Trials list ask box's unsent draft; handed to the Chat composer once Chat docks beside Trials. */
+  draftRef: MutableRefObject<string>;
+  /** A question was just sent from here: bring Chat forward once its answer starts. */
+  revealForAnswer: () => void;
 };
 
 /**
- * Present only on mobile. Surfaces that own a bottom edge read it to render
- * their part of the dock: the Trials list's and details' ask rows, the
- * start form's Chat button, and the composer's Trials button.
+ * Present whenever Trials and Chat aren't side by side — mobile, and the
+ * desktop Trial fullscreen — so there's exactly one ask box on screen.
+ * Surfaces that own a bottom edge read it to render their part of the dock:
+ * the Trials list's and details' ask rows, the start form's Chat button,
+ * and the composer's Trials button.
  */
 export const MobileDockContext = createContext<MobileDockValue | null>(null);
 export const useMobileDock = () => useContext(MobileDockContext);
@@ -284,17 +313,30 @@ const ActivityDot = ({ activity, className = "" }: { activity: TabActivity; clas
     <span aria-hidden className={`absolute h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#181D26] ${activity === "running" ? "motion-safe:animate-pulse" : ""} ${className}`} />
   ) : null;
 
-const roundDockButton = `${DOCK_CONTROL_CLASS} relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.12)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)] transition-transform duration-100 ease-out active:scale-[0.95]`;
+/**
+ * `data-ask-anchor` marks what Chat folds into when it's hidden on desktop
+ * (the ask row, or this button alone on the start form — see LiquidBridge.tsx);
+ * it stays out of sight until the droplet lands on it.
+ */
+export const ASK_ANCHOR_CLASS = "group-data-[liquid=collapse]/stage:opacity-0";
 
-/** Round Chat button: beside the start form's CTA, the Trials list's ask box and the details ask box. */
+const roundDockButton = `${DOCK_CONTROL_CLASS} relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ${ASK_RAISED_SHADOW} transition-[transform,background-color] duration-100 ease-out active:scale-[0.95] pointer-fine:hover:bg-slate-50 dark:pointer-fine:hover:bg-slate-800`;
+
+/**
+ * Round Chat button: beside the start form's CTA, the Trials list's ask box
+ * and the details ask box. Chat's state uses the app's shared signals rather
+ * than anything resembling the logo's soft spark: the breathing outline
+ * while a reply streams, a crisp notification badge once one is waiting.
+ */
 export function DockChatButton() {
   const dock = useMobileDock();
   if (!dock) return null;
   const a = dock.chatActivity;
   return (
-    <button type="button" {...dock.dragHandlers} onClick={() => dock.go("chat")} aria-label={`Open chat${a === "running" ? " (replying)" : a === "unread" ? " (new reply)" : ""}`} className={roundDockButton}>
+    <button type="button" data-ask-anchor {...dock.dragHandlers} onClick={() => dock.go("chat")} aria-label={`Open chat${a === "running" ? " (replying)" : a === "unread" ? " (new reply)" : ""}`} className={`${roundDockButton} ${ASK_ANCHOR_CLASS}`}>
+      <ThinkingRing active={a === "running"} />
       <MessageSquareText aria-hidden className="h-5 w-5" strokeWidth={2} />
-      <ActivityDot activity={a} className="right-2.5 top-2.5" />
+      {a === "unread" && <span aria-hidden className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-white dark:ring-slate-900" />}
     </button>
   );
 }
@@ -312,53 +354,73 @@ export function DockTrialsButton() {
   );
 }
 
+const SUGGESTION_SEPARATOR = "\u0001";
+
 /**
- * While Chat is out of view: "Replying…" / "New reply", tap to open Chat.
- * Sits above an ask box outside Chat; the future home of an inline answer
- * preview.
+ * The follow-ups attached to the latest reply (the `suggestions` UI message
+ * Chat renders under it — see SuggestionsWidget in tool-ui.tsx); none while
+ * a reply is streaming or once the user has sent something newer.
  */
-export function ChatStatusChip() {
-  const dock = useMobileDock();
-  const a = dock?.chatActivity;
-  if (!dock || !a) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => dock.go("chat")}
-      className="mb-2 inline-flex max-w-full items-center gap-2 self-start rounded-full bg-blue-50 dark:bg-blue-500/15 py-1.5 pl-3 pr-2 text-[0.8125rem] font-medium text-blue-700 dark:text-blue-300 transition-transform duration-100 ease-out active:scale-[0.97] select-none touch-manipulation"
-    >
-      <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full bg-blue-500 ${a === "running" ? "motion-safe:animate-pulse" : ""}`} />
-      {a === "running" ? "Replying…" : "New reply"}
-      <span className="inline-flex items-center text-blue-600/80 dark:text-blue-300/80">
-        View
-        <ChevronRight aria-hidden className="h-3.5 w-3.5" strokeWidth={2.25} />
-      </span>
-    </button>
-  );
+function useLatestSuggestions(): string[] {
+  // A string, so the selector's result is stable between renders.
+  const joined = useAuiState((s) => {
+    if (s.thread.isRunning) return "";
+    const last = s.thread.messages[s.thread.messages.length - 1];
+    if (last?.role !== "assistant") return "";
+    for (let i = last.content.length - 1; i >= 0; i--) {
+      const part = last.content[i];
+      if (part.type !== "data" || part.name !== "suggestions") continue;
+      const list = (part.data as { suggestions?: string[] } | undefined)?.suggestions;
+      return list?.length ? list.join(SUGGESTION_SEPARATOR) : "";
+    }
+    return "";
+  });
+  return useMemo(() => (joined ? joined.split(SUGGESTION_SEPARATOR) : []), [joined]);
 }
 
 /**
- * Mobile Trials list dock content: [Chat button][ask box]. Asking from here
- * is scoped to the pinned trials, exactly like the Chat composer, then
- * moves to Chat for the answer.
+ * Trials dock content (mobile, desktop Trial fullscreen): [Chat button]
+ * [ask box] — one box shared by the list and the details sheet, so it stays
+ * put (draft, replying state and all) as details open and close. Asking from here is scoped to the pinned trials,
+ * exactly like the Chat composer, then brings Chat into view for the answer.
+ * Chat's follow-up suggestions come along as bubbles off the ask box, since
+ * the reply they'd sit under isn't on screen here; the box and the Chat
+ * button also show Chat's state (replying / new reply).
  */
-export function TrialsAskDock({ placeholder }: { placeholder: string }) {
+export type DockDetail = {
+  trial: Trial;
+  /** Sends a question that already names the trial (the details sheet's own ask path). */
+  onAsk: (question: string) => void;
+};
+
+export function TrialsAskDock({ placeholder, detail }: {
+  placeholder: string;
+  /** Open trial details: questions are about that trial — named in the message when sent; the page itself shows which trial, so no chip. */
+  detail?: DockDetail;
+}) {
   const dock = useMobileDock();
   const aui = useAui();
   const { search, toggleTrialSelection, markTrialAsked } = useTrialSearch();
+  const suggestions = useLatestSuggestions();
   if (!dock) return null;
+  const detailTrial = detail?.trial;
+  const detailScoped = !!detail;
   const scoped = (search.selectedTrialIds ?? [])
     .map((id) => search.results.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    .filter((t): t is NonNullable<typeof t> => Boolean(t) && !(detailScoped && t?.id === detailTrial?.id));
+  const detailName = detailTrial ? (detailTrial.title ?? detailTrial.id ?? "this trial") : "";
   return (
     <div className={`${ASK_ROW_CLASS} flex flex-col`}>
-      <ChatStatusChip />
-      <div className="flex items-end gap-2">
+      <div data-ask-anchor className={`flex items-end gap-2 ${ASK_ANCHOR_CLASS}`}>
         <DockChatButton />
         <div className="flex-1 min-w-0">
           <StandaloneAskInput
             ariaLabel="Ask TrialChat"
-            placeholder={scoped.length > 0 ? "Ask about this trial…" : placeholder}
+            placeholder={detailScoped || scoped.length > 0 ? "Ask about this trial…" : placeholder}
+            draftRef={dock.draftRef}
+            // A details page's own follow-ups are its quick questions (in the sheet); the list's come from the last reply.
+            suggestions={detailScoped ? [] : suggestions}
+            unread={dock.chatActivity === "unread"}
             scope={scoped.map((t) => ({
               key: t.id ?? t.title ?? "",
               label: t.title ?? t.id ?? "",
@@ -366,8 +428,12 @@ export function TrialsAskDock({ placeholder }: { placeholder: string }) {
             }))}
             onSend={(question) => {
               scoped.forEach((t) => t.id && markTrialAsked(t.id));
+              if (detail && detailScoped) {
+                const id = detailTrial?.id && detailTrial.title ? ` (${detailTrial.id})` : "";
+                return detail.onAsk(`About "${detailName}"${id}: ${question}`);
+              }
+              dock.revealForAnswer();
               aui.thread.append(question);
-              dock.go("chat");
             }}
           />
         </div>

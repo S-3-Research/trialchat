@@ -1,43 +1,35 @@
 "use client";
 
-import { WebSpeechDictationAdapter } from "@assistant-ui/react";
 import type { DictationAdapter } from "@assistant-ui/react";
 import { correctMedicalTerms } from "@/lib/medicalTermsCorrection";
 
 /**
- * Native assistant-ui dictation adapters, used with ComposerPrimitive.Dictate
- * / StopDictation / DictationTranscript (see components/assistant-ui/thread.tsx).
- * These replace the old floating custom VoiceInputButton components — text
- * now lands directly in the composer via the runtime's `adapters.dictation`,
- * the same mechanism ChatKit's setComposerValue achieved manually.
+ * Voice input for the ask boxes, through assistant-ui's dictation API
+ * (ComposerPrimitive.Dictate in thread.tsx; StandaloneAskInput elsewhere).
+ * Whisper only: the clip is recorded, then transcribed and run through the
+ * medical-term corrections.
  */
 
 /**
- * Wraps assistant-ui's built-in WebSpeechDictationAdapter (browser
- * SpeechRecognition) and runs final transcripts through the existing medical
- * term correction dictionary before they land in the composer.
+ * What the microphone is doing right now, for the waveform in the ask box
+ * (VoiceWaveform in AskInput.tsx). One recording at a time, app-wide.
  */
-export function createWebSpeechDictationAdapter(): DictationAdapter | undefined {
-  if (!WebSpeechDictationAdapter.isSupported()) return undefined;
-
-  const inner = new WebSpeechDictationAdapter({ interimResults: true });
-
-  return {
-    listen: () => {
-      const session = inner.listen();
-      return {
-        ...session,
-        onSpeech: (callback) =>
-          session.onSpeech((result) => {
-            if (result.isFinal === false) {
-              callback(result);
-              return;
-            }
-            callback({ ...result, transcript: correctMedicalTerms(result.transcript) });
-          }),
-      };
-    },
-  };
+export type MicState =
+  | { phase: "recording"; analyser: AnalyserNode | null; startedAt: number }
+  | { phase: "transcribing" }
+  | null;
+let micState: MicState = null;
+const micListeners = new Set<() => void>();
+export const micStore = {
+  get: (): MicState => micState,
+  subscribe: (listener: () => void) => {
+    micListeners.add(listener);
+    return () => micListeners.delete(listener);
+  },
+};
+function setMicState(next: MicState) {
+  micState = next;
+  micListeners.forEach((l) => l());
 }
 
 /** Window event the composer listens to for a short, user-facing dictation error. */
@@ -90,7 +82,27 @@ export class WhisperDictationAdapter implements DictationAdapter {
     // Stop pressed while the permission prompt is still open: don't start recording afterwards.
     let stopRequested = false;
     let startedAt = 0;
-    const releaseMic = () => stream?.getTracks().forEach((t) => t.stop());
+    // Created inside the tap that started recording: iOS only lets audio start from a user gesture.
+    let audioCtx: AudioContext | null = null;
+    try {
+      audioCtx = new AudioContext();
+      void audioCtx.resume();
+    } catch {
+      audioCtx = null;
+    }
+    // Only this session clears what it published.
+    let owns = false;
+    const publish = (next: MicState) => {
+      owns = next !== null;
+      setMicState(next);
+    };
+    const unpublish = () => {
+      if (owns) publish(null);
+    };
+    const releaseMic = () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      if (audioCtx && audioCtx.state !== "closed") void audioCtx.close();
+    };
 
     const session: DictationAdapter.Session = {
       status: { type: "starting" },
@@ -116,6 +128,7 @@ export class WhisperDictationAdapter implements DictationAdapter {
         cancelled = true;
         if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
         releaseMic();
+        unpublish();
         session.status = { type: "ended", reason: "cancelled" };
       },
 
@@ -134,6 +147,7 @@ export class WhisperDictationAdapter implements DictationAdapter {
     };
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      releaseMic();
       reportError("Voice input isn't supported in this browser.");
       session.status = { type: "ended", reason: "error" };
       return session;
@@ -157,6 +171,7 @@ export class WhisperDictationAdapter implements DictationAdapter {
         mediaRecorder.onstop = async () => {
           releaseMic();
           if (cancelled) return;
+          publish({ phase: "transcribing" });
 
           try {
             const audioBlob = new Blob(chunks, { type: mediaRecorder?.mimeType || mimeType || "audio/webm" });
@@ -174,7 +189,8 @@ export class WhisperDictationAdapter implements DictationAdapter {
               return;
             }
             const text: string = data.text ? correctMedicalTerms(data.text).trim() : "";
-            if (!text) {
+            // Non-speech comes back as symbols only (e.g. "🎶" for music or a hum).
+            if (!/[\p{L}\p{N}]/u.test(text)) {
               reportError("Didn't catch that. Please try again.");
               return;
             }
@@ -185,18 +201,27 @@ export class WhisperDictationAdapter implements DictationAdapter {
             console.error("[WhisperDictationAdapter] transcription failed:", err);
             reportError("Couldn't transcribe your recording. Check your connection and try again.");
           } finally {
+            unpublish();
             session.status = { type: "ended", reason: "stopped" };
           }
         };
 
+        let analyser: AnalyserNode | null = null;
+        if (audioCtx) {
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          audioCtx.createMediaStreamSource(mediaStream).connect(analyser);
+        }
         mediaRecorder.start();
         startedAt = performance.now();
+        publish({ phase: "recording", analyser, startedAt });
         session.status = { type: "running" };
         startCallbacks.forEach((cb) => cb());
       })
       .catch((err) => {
         console.error("[WhisperDictationAdapter] microphone access failed:", err);
         releaseMic();
+        unpublish();
         if (!cancelled && !stopRequested) reportError(micErrorMessage(err));
         session.status = { type: "ended", reason: "error" };
       });

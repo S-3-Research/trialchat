@@ -23,15 +23,10 @@ describe("snapshot panel", () => {
     vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const fetcher = vi.spyOn(globalThis, "fetch");
     const original = JSON.stringify(scope);
-    const toggle = vi.fn();
-    await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} onToggleFullscreen={toggle} />); });
+    await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} />); });
     expect(text()).toContain("2 bookmarked trials");
     expect(text()).toContain("These are the trials included when this conversation started.");
     expect(text()).not.toMatch(/Remove bookmark|Edit filters|Load more|Add new bookmarks|Bookmark/);
-    const fullscreen = root.root.findAllByType("button").find((b) => b.props["aria-label"] === "Fullscreen")!;
-    expect(fullscreen.props.disabled).toBeFalsy();
-    await act(async () => { fullscreen.props.onClick(); });
-    expect(toggle).toHaveBeenCalled();
     const cards = root.root.findAll((node) => node.type === "div" && node.props.tabIndex === 0);
     expect(cards).toHaveLength(2);
     await act(async () => { cards[0].props.onClick(); });

@@ -3,7 +3,7 @@
 import type { ThreadContextScope } from "@/lib/bookmarks";
 import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPanel";
 import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
-import { PanelRight, PanelRightClose, Maximize2, Minimize2 } from "lucide-react";
+import { PanelLeftOpen, PanelRight, Minimize2 } from "lucide-react";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AssistantRuntimeProvider, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
@@ -30,15 +30,23 @@ import { matchProfileToSearchArgs } from "@/lib/matchProfile";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
 import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
-import { MobileDockContext, useTabCarousel, type MobileTab, type TabActivity } from "@/components/MobileDock";
+import { MobileDockContext, useTabCarousel, type MobileDockValue, type MobileTab, type TabActivity } from "@/components/MobileDock";
 import { CHAT_DEFAULT_PERCENT, CHAT_PERCENT_STORAGE_KEY, PanelEdgeTab, PanelSplitter, clampChatPercent, setChatPercentAnimated } from "@/components/PanelSplitter";
-import { ChatWidenContext, type ChatWiden } from "@/components/assistant-ui/chatLayoutContext";
+import { ChatComposerFocusContext, ChatWidenContext, type ChatWiden, type FocusChatComposer } from "@/components/assistant-ui/chatLayoutContext";
 import { CHAT_PADDING_X } from "@/components/assistant-ui/thread";
-import { DictationAdapterContext } from "@/components/assistant-ui/AskInput";
+import { DictationAdapterContext, QUIET_FOCUS_ATTR } from "@/components/assistant-ui/AskInput";
 import { CompactAppMenu } from "@/components/AppMenu";
+import { useReducedMotion } from "motion/react";
+import { LIQUID_COVER_MS, LiquidBridge, motionSlowFactor, type LiquidBridgeHandle, type LiquidInsets } from "@/components/LiquidBridge";
 
 // Chat column title: same size as the Trial Panel's heading, but muted and
 // translucent so it recedes into the (secondary) chat surface.
+// Same look as the Trial Panel's header buttons (TrialPanelHeaderIcons): icon, plus a label once the column has room.
+const CHAT_WINDOW_BTN =
+  "inline-flex items-center gap-1.5 h-7 px-1.5 @[26rem]:pl-2 @[26rem]:pr-2.5 rounded-lg text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors";
+// The History drawers' close (desktop and mobile alike): the panels' header-button look, icon only.
+const HISTORY_CLOSE_BTN = "-mr-1.5 inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors";
+const CHAT_WINDOW_LABEL = "hidden @[26rem]:inline";
 const CHAT_TITLE_CLASS = "text-lg leading-7 font-semibold text-slate-400/70 dark:text-slate-500/80 select-none";
 
 // The Search History drawer/sheet is a narrow side list: it keeps a fixed
@@ -65,11 +73,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useIsCompactChat } from "@/hooks/useIsCompactChat";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { INTAKE_STORAGE_KEY, type IntakeData } from "@/lib/types/intake";
-import { useVoiceInputMode } from "@/contexts/VoiceInputModeContext";
-import {
-  createWebSpeechDictationAdapter,
-  WhisperDictationAdapter,
-} from "@/lib/voiceDictationAdapters";
+import { WhisperDictationAdapter } from "@/lib/voiceDictationAdapters";
 
 /**
  * Chat is the SECONDARY, collapsible surface (the Trial Panel is the
@@ -139,6 +143,33 @@ const SPLIT_CARD_CLASS =
  *   separate, disconnected animations rather than one choreographed move.
  */
 const PANEL_TRANSITION_MS = 440;
+/**
+ * Search History over the dual layout: the drawer floats in as a third card
+ * while the two panels step back — a slight scale, Trials easing aside, each
+ * dimmed within its own rounded corners (the page and the gap stay as they
+ * are). iOS drawer curve. Reduced motion: fades only.
+ */
+const HISTORY_MS = 300;
+const HISTORY_EASE = "cubic-bezier(0.32,0.72,0,1)";
+const HISTORY_RECEDE_SCALE = 0.985;
+const HISTORY_CARD_SHADOW =
+  "shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_1px_2px_rgb(15_23_42/0.06),0_24px_60px_-12px_rgb(15_23_42/0.35)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.4),0_24px_60px_-12px_rgb(0_0_0/0.7)]";
+const HISTORY_TRIALS_SHIFT_PX = 8;
+const historyRecede = (on: boolean, reduce: boolean | null, shiftPx = 0) =>
+  reduce
+    ? {}
+    : {
+        scale: on ? String(HISTORY_RECEDE_SCALE) : "1",
+        translate: on && shiftPx ? `${shiftPx}px 0` : "0 0",
+        // The whole card goes out of focus — its outline and shadow too — so
+        // there's no crisp edge around blurred content (a backdrop blur inside
+        // the card would stop dead at its border).
+        filter: on ? `blur(${HISTORY_BLUR_PX}px)` : "blur(0px)",
+      };
+const HISTORY_BLUR_PX = 3;
+const HISTORY_RECEDE_TRANSITION = `scale ${HISTORY_MS}ms ${HISTORY_EASE}, translate ${HISTORY_MS}ms ${HISTORY_EASE}, filter ${HISTORY_MS}ms ${HISTORY_EASE}`;
+/** A duration that follows the slow-motion review switch (`--motion-slow`, see LiquidBridge.tsx). */
+const slowMs = (ms: number) => `calc(${ms}ms * var(--motion-slow, 1))`;
 const PANEL_TRANSITION_EASE = "cubic-bezier(0.32,0.72,0,1)";
 const PANEL_EXPAND_DELAY_MS = 70;
 
@@ -259,14 +290,8 @@ export function AssistantPanel() {
   const greeting = getGreetingForUser(intakeData);
   const prompts = toChatStarterPrompts(getStarterPromptsForUser(intakeData));
 
-  const { mode: voiceInputMode } = useVoiceInputMode();
-  const dictation = useMemo(
-    () =>
-      voiceInputMode === "whisper"
-        ? new WhisperDictationAdapter()
-        : createWebSpeechDictationAdapter(),
-    [voiceInputMode]
-  );
+  // Voice input is Whisper only: recorded, then transcribed (see voiceDictationAdapters.ts).
+  const dictation = useMemo(() => new WhisperDictationAdapter(), []);
 
   const stream = useMemo(
     () =>
@@ -488,8 +513,12 @@ function AssistantPanelBody({
   const scope = !loading && contextScope && contextScope.type !== "trial_search" ? contextScope : undefined;
 
   // Unified desktop layout state (spec: Trial Panel + Chat default to a
-  // side-by-side "dual" layout; either one can take over the whole
-  // surface via its own fullscreen toggle — matchCTA lands in "dual",
+  // side-by-side "dual" layout — the one desktop encourages. Chat is the
+  // panel beside Trials: its header can minimize it ("trial-full": Chat folds
+  // into the ask bar docked under Trials, an equally comfortable way to
+  // browse). Chat alone ("chat-full") is allowed but not offered: it's reached
+  // by dragging the splitter all the way, a wide table's widen button, or the
+  // Education entry — matchCTA lands in "dual",
   // eduCTA lands directly in "chat-full", see the `open_chat`/`open_match`
   // URL params below). Deliberately a single enum rather than independent
   // booleans so "both fullscreen at once" is structurally unrepresentable.
@@ -506,7 +535,6 @@ function AssistantPanelBody({
   const showChat = layoutMode !== "trial-full";
   const isTrialFullscreen = layoutMode === "trial-full";
   const isChatFullscreen = layoutMode === "chat-full";
-  const toggleTrialFullscreen = isMobile ? undefined : () => setLayoutMode(isTrialFullscreen ? "dual" : "trial-full");
 
   // User-resized Chat width in "dual" (percent of the row), persisted
   // across sessions. Written to the stage's `--chat-pct` imperatively so the
@@ -595,6 +623,12 @@ function AssistantPanelBody({
   // (Trial Panel keeps its width); in either fullscreen mode there's only
   // one panel on screen, so it floats as a scrim+overlay instead.
   const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setHistoryOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [historyOpen]);
 
   // Mobile: Trials and Chat are two full-screen panes switched through the
   // bottom dock (Ask pill / round buttons beside the start-form CTA and the
@@ -702,25 +736,171 @@ function AssistantPanelBody({
   }, [activeThreadKey]);
   const trialsActivity: TabActivity = trialsInView ? null : trialsSearching ? "running" : trialsUnseen ? "unread" : null;
   const { go: goMobileTab, dragHandlers: dockDragHandlers } = carousel;
-  const mobileDock = useMemo(
-    () => (isMobile ? { go: goMobileTab, dragHandlers: dockDragHandlers, chatActivity, trialsActivity } : null),
-    [isMobile, goMobileTab, dockDragHandlers, chatActivity, trialsActivity]
+  const chatCardRef = carousel.chatRef;
+  // Focus inside the click: iOS only raises the keyboard for a synchronous
+  // focus(), and the card being mid-slide doesn't stop it taking focus.
+  const focusComposerInput = useCallback(() => {
+    const input = chatCardRef.current?.querySelector<HTMLTextAreaElement>("textarea");
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+  }, [chatCardRef]);
+  // Hiding / showing Chat beside Trials is a liquid morph between the Chat
+  // card and the ask bar docked under Trials (see LiquidBridge.tsx).
+  const liquidRef = useRef<LiquidBridgeHandle>(null);
+  const reduceMotion = useReducedMotion();
+  // Panes step back behind the History drawer: desktop dual, and tablets
+  // (card panes — phones frost the whole screen with the drawer's scrim).
+  const historyOverDual =
+    (!isMobile && layoutMode === "dual" && historyOpen) ||
+    (isMobile && !fullBleed && mobileSheet === "history" && !sheetClosing);
+  const trialsCardRef = carousel.trialsRef;
+  const stageInsets = useCallback((el: Element): LiquidInsets | null => {
+    const stage = swipeStageRef.current;
+    if (!stage) return null;
+    const s = stage.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { top: r.top - s.top, right: s.right - r.right, bottom: s.bottom - r.bottom, left: r.left - s.left };
+  }, []);
+  // The ask bar on show under Trials: the list's, the open details sheet's
+  // (later in the DOM, `inert` while closed), or the start form's lone Chat button.
+  const findAskAnchor = useCallback(
+    () =>
+      Array.from(trialsCardRef.current?.querySelectorAll<HTMLElement>("[data-ask-anchor]") ?? [])
+        .reverse()
+        .find((el) => !el.closest("[inert]") && !el.parentElement?.closest("[data-ask-anchor]") && el.offsetWidth > 0),
+    [trialsCardRef]
   );
+  // The ask bar unmounts with the switch to "dual", so note where it was first.
+  const askBarBoxRef = useRef<LiquidInsets | null>(null);
+  const showChatBeside = useCallback(() => {
+    const anchor = findAskAnchor();
+    askBarBoxRef.current = anchor ? stageInsets(anchor) : null;
+    setLayoutMode("dual");
+  }, [findAskAnchor, stageInsets]);
+  const liquidPrevModeRef = useRef(layoutMode);
+  useLayoutEffect(() => {
+    const prev = liquidPrevModeRef.current;
+    liquidPrevModeRef.current = layoutMode;
+    const askBarBox = askBarBoxRef.current;
+    askBarBoxRef.current = null;
+    const stage = swipeStageRef.current;
+    const liquid = liquidRef.current;
+    const chatCard = chatCardRef.current;
+    const trialsCard = trialsCardRef.current;
+    if (!stage || prev === layoutMode) return;
+    const settle = () => {
+      delete stage.dataset.liquid;
+    };
+    // Don't strand keyboard focus in the hidden Chat (or drop it with the
+    // unmounted "Hide chat" button): hand it to the ask bar's way back.
+    const focused = document.activeElement;
+    if (layoutMode === "trial-full" && (focused === document.body || chatCard?.contains(focused))) {
+      const anchor = findAskAnchor();
+      (anchor?.matches("button") ? anchor : anchor?.querySelector("button"))?.focus({ preventScroll: true });
+    }
+    const chatBox = chatCard && stageInsets(chatCard);
+    if (!liquid || !chatBox || !trialsCard || reduceMotion) {
+      liquid?.cancel();
+      return settle();
+    }
+    if (prev === "trial-full" && layoutMode === "dual" && askBarBox) {
+      stage.dataset.liquid = "expand";
+      liquid.expand(askBarBox, chatBox, settle);
+    } else if (prev === "dual" && layoutMode === "trial-full") {
+      // Where the ask bar will rest once Trials has widened: lay the card
+      // out at its final width for the measurement, then put its width
+      // transition back where it started.
+      const { transition, width } = trialsCard.style;
+      const startWidth = getComputedStyle(trialsCard).width;
+      trialsCard.style.transition = "none";
+      const anchor = findAskAnchor();
+      const askBarAtRest = anchor ? stageInsets(anchor) : null;
+      trialsCard.style.width = startWidth;
+      void trialsCard.offsetWidth;
+      trialsCard.style.transition = transition;
+      trialsCard.style.width = width;
+      if (!askBarAtRest) {
+        liquid.cancel();
+        return settle();
+      }
+      // The real ask bar stays hidden until the droplet lands on it.
+      stage.dataset.liquid = "collapse";
+      liquid.collapse(chatBox, askBarAtRest, settle);
+    } else {
+      liquid.cancel();
+      settle();
+    }
+  }, [layoutMode, reduceMotion, stageInsets, findAskAnchor, chatCardRef, trialsCardRef]);
+  useEffect(() => {
+    const stage = swipeStageRef.current;
+    if (!stage) return;
+    const slow = motionSlowFactor();
+    if (slow !== 1) stage.style.setProperty("--motion-slow", String(slow));
+    // The droplet layer only exists on desktop; don't leave its veil behind.
+    return () => {
+      delete stage.dataset.liquid;
+    };
+  }, [isMobile]);
+  // A question sent while Chat is out of view (mobile Trials tab, desktop
+  // "trial-full") brings Chat forward once there's something to read — the
+  // first words of the answer — not the moment it's sent; until then the ask
+  // box shows it's working. If the run turns out to be a trial search, the
+  // results land in the list the user is already looking at, so Chat stays
+  // put (its button shows the new reply). See ChatRevealWatcher.
+  const aui = useAui();
+  const [revealSince, setRevealSince] = useState<number | null>(null);
+  const requestChatReveal = useCallback(() => {
+    if (!chatInView) setRevealSince(aui.thread.getState().messages.length);
+  }, [chatInView, aui]);
+  useEffect(() => {
+    if (chatInView) setRevealSince(null);
+  }, [chatInView]);
+  useEffect(() => {
+    setRevealSince(null);
+  }, [activeThreadKey]);
+  // One ask box on screen at a time: while Trials and Chat aren't side by
+  // side (mobile, desktop "trial-full") the Trials list docks its own ask
+  // box + Chat button; asking from it brings Chat forward with the answer.
+  const trialsDraftRef = useRef("");
+  const mobileDock = useMemo<MobileDockValue | null>(() => {
+    if (isMobile) return { go: goMobileTab, dragHandlers: dockDragHandlers, chatActivity, trialsActivity, draftRef: trialsDraftRef, revealForAnswer: requestChatReveal };
+    if (layoutMode !== "trial-full") return null;
+    return {
+      go: (tab) => {
+        if (tab !== "chat") return;
+        focusComposerInput();
+        showChatBeside();
+      },
+      chatActivity,
+      trialsActivity: null,
+      draftRef: trialsDraftRef,
+      revealForAnswer: requestChatReveal,
+    };
+  }, [isMobile, layoutMode, goMobileTab, dockDragHandlers, chatActivity, trialsActivity, focusComposerInput, showChatBeside, requestChatReveal]);
+  // Once Chat docks beside Trials (rotating an iPad to landscape, leaving
+  // "trial-full"), the Trials ask box goes away: carry its unsent draft
+  // over to the composer, which is now the one ask box.
+  const dockActive = mobileDock !== null;
+  const wasDockActiveRef = useRef(dockActive);
+  // Pinning a trial ("Ask my own question") only scopes the next question:
+  // put the caret in whichever ask box is on screen — the one under Trials,
+  // else the composer beside it. Chat itself only comes forward on send.
+  const focusAskBox = useCallback(() => {
+    const dockInput = dockActive ? findAskAnchor()?.querySelector<HTMLTextAreaElement>("textarea") : null;
+    if (dockInput) {
+      dockInput.dataset[QUIET_FOCUS_ATTR] = "1";
+      dockInput.focus({ preventScroll: true });
+    } else if (!isMobile && layoutMode === "dual") focusComposerInput();
+  }, [dockActive, findAskAnchor, isMobile, layoutMode, focusComposerInput]);
 
-  // Opens Chat for the user without caring whether we're on mobile or
-  // which desktop layoutMode we're currently in — used wherever the app
-  // itself (not a manual header click) needs to surface Chat, e.g. after
-  // composing a Match/Clinician message, or a trial card's "Ask" action.
+  // Brings Chat into view whether we're on mobile or in desktop
+  // "trial-full" — once an answer has started (see `requestChatReveal`).
   const openChatForRun = () => {
     if (isMobile) setMobileTab("chat");
-    else if (isTrialFullscreen) setLayoutMode("dual");
-  };
-  // Inverse: returns to whichever state leaves Chat not the sole focus,
-  // without forcibly closing it if it's already just part of the default
-  // dual layout.
-  const closeChatToDefault = () => {
-    if (isMobile) setMobileTab("trials");
-    else if (isChatFullscreen) setLayoutMode("dual");
+    else if (isTrialFullscreen) showChatBeside();
   };
   const viewTrials = () => {
     openPanel();
@@ -741,35 +921,31 @@ function AssistantPanelBody({
   // below) even though the standalone "Find matching trials" CTA button
   // has been removed from the floating controls (spec: structured search
   // via the Trial Panel is now the primary path).
-  const aui = useAui();
+  useEffect(() => {
+    const was = wasDockActiveRef.current;
+    wasDockActiveRef.current = dockActive;
+    if (!was || dockActive) return;
+    const draft = trialsDraftRef.current.trim();
+    trialsDraftRef.current = "";
+    if (draft && !aui.composer.getState().text.trim()) aui.composer.setText(draft);
+  }, [dockActive, aui]);
+  const focusChatComposer = useMemo<FocusChatComposer | null>(() => {
+    if (isMobile || layoutMode !== "dual") return null;
+    return (prefill) => {
+      if (prefill && !aui.composer.getState().text.trim()) aui.composer.setText(prefill);
+      focusComposerInput();
+      // setText lands on the next render; put the caret after it then.
+      if (prefill) requestAnimationFrame(focusComposerInput);
+    };
+  }, [isMobile, layoutMode, aui, focusComposerInput]);
   const [showMatchModal, setShowMatchModal] = useState(false);
   const [showClinicianModal, setShowClinicianModal] = useState(false);
   const isClinician = intakeData?.role === "clinician";
 
-  // "Find Your Match"/clinician pre-screen are the one remaining entry
-  // point that composes a message and sends it through Chat rather than
-  // calling the trial-search API directly (it still needs the LLM to
-  // interpret free text into criteria) — unlike a normal chat message,
-  // the user never typed anything themselves, so auto-opening Chat while
-  // the run is in flight and auto-closing it again once results land
-  // keeps the experience feeling like a single Panel action instead of a
-  // detour through Chat. Only ever *closes* Chat (never forces it back
-  // open if the user already closed it), and only on a genuine new
-  // success, not on mount/hydration.
-  const [autoCloseChatPending, setAutoCloseChatPending] = useState(false);
-  const prevSearchStatusRef = useRef(search.status);
-  useEffect(() => {
-    if (
-      autoCloseChatPending &&
-      prevSearchStatusRef.current !== "success" &&
-      search.status === "success"
-    ) {
-      closeChatToDefault();
-      setAutoCloseChatPending(false);
-    }
-    prevSearchStatusRef.current = search.status;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search.status, autoCloseChatPending]);
+  // "Find Your Match"/clinician pre-screen compose a search and send it
+  // through Chat (the LLM interprets the free text into criteria). Like any
+  // search, the results land in the Trials list, so Chat isn't brought
+  // forward for it; its reply waits behind the Chat button.
   const openedSnapshotRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (scope && !isMobile && openedSnapshotRef.current !== activeThreadKey) {
@@ -816,10 +992,8 @@ function AssistantPanelBody({
           // Same New Search / Search History icon row as the main Trial
           // Panel's header (see TrialPanelHeaderIcons below) — a bookmark
           // snapshot is still just another Trial Panel view, so it
-          // shouldn't lose access to those controls (or fullscreen).
-          isFullscreen={!isMobile && isTrialFullscreen}
-          onToggleFullscreen={toggleTrialFullscreen}
-          onAsk={openChatForRun}
+          // shouldn't lose access to those controls.
+          onAsk={requestChatReveal}
           headerActions={
             <TrialPanelHeaderIcons historyOpen={isMobile ? mobileSheet === "history" : historyOpen} onToggleHistory={toggleHistory} />
           }
@@ -834,11 +1008,11 @@ function AssistantPanelBody({
          * search/filters are the primary way to find trials; chat is
          * secondary by default — see `layoutMode` above). Hidden entirely
          * only in "chat-full". The New Search / Search History icon row
-         * lives in its own header (passed as `headerActions`); the
-         * fullscreen toggle is rendered by TrialPanelShell itself via
-         * `onToggleFullscreen`/`isFullscreen`.
+         * lives in its own header (passed as `headerActions`); it has no
+         * window controls of its own — those live on the Chat card.
          */}
       <MobileDockContext.Provider value={mobileDock}>
+      <ChatComposerFocusContext.Provider value={focusChatComposer}>
       <div ref={swipeStageRef} className={`group/stage relative flex-1 min-w-0 h-full ${fullBleed ? "overflow-hidden" : ""}`}>
         {(() => {
           // Trial Panel card. Positioned absolutely (rather than a flex
@@ -893,8 +1067,8 @@ function AssistantPanelBody({
                 transform: trialHidden ? "translateX(-100%)" : "translateX(0)",
                 opacity: trialHidden ? 0 : 1,
                 transition: [
-                  `transform ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${trialDelay}ms`,
-                  `opacity ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${trialDelay}ms`,
+                  `transform ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE} ${slowMs(trialDelay)}`,
+                  `opacity ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE} ${slowMs(trialDelay)}`,
                 ].join(", "),
               }}
             >
@@ -905,9 +1079,11 @@ function AssistantPanelBody({
                 style={{
                   width: trialWidth,
                   pointerEvents: trialHidden ? "none" : "auto",
-                  transition: `width ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${trialDelay}ms`,
+                  ...historyRecede(historyOverDual, reduceMotion, HISTORY_TRIALS_SHIFT_PX),
+                  transition: `width ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE} ${slowMs(trialDelay)}, ${HISTORY_RECEDE_TRANSITION}`,
                 }}
               >
+              <HistoryDim on={historyOverDual} />
               <div className="relative flex flex-1 min-h-0">
                 <div
                   className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
@@ -920,9 +1096,8 @@ function AssistantPanelBody({
                 <div className="relative flex-1 min-w-0 flex flex-col">
                   {!scope ? (
                     <TrialPanel
-                      onAsk={openChatForRun}
-                      isFullscreen={!isMobile && isTrialFullscreen}
-                      onToggleFullscreen={toggleTrialFullscreen}
+                      onAsk={requestChatReveal}
+                      onScope={focusAskBox}
                       headerActions={
                         <TrialPanelHeaderIcons historyOpen={isMobile ? mobileSheet === "history" : historyOpen} onToggleHistory={toggleHistory} />
                       }
@@ -961,7 +1136,11 @@ function AssistantPanelBody({
           // own header (shared `historyOpen` state), so repeating it here
           // would be redundant.
           const chatHidden = !isMobile && !showChat;
-          const chatWidth = !isMobile && layoutMode === "dual" ? `calc(var(--chat-pct, 36) * 1% - ${PANEL_GAP_HALF})` : "100%";
+          // Hidden ("trial-full") keeps the docked box: the card never slides
+          // away, it folds into the ask bar under Trials and swells back
+          // out of it (see LiquidBridge.tsx), so it has to sit where it lands.
+          const chatDocked = !isMobile && layoutMode !== "chat-full";
+          const chatWidth = chatDocked ? `calc(var(--chat-pct, 36) * 1% - ${PANEL_GAP_HALF})` : "100%";
           // Search History squeezes in from the left of the Chat card
           // specifically when Chat is the sole fullscreen surface
           // ("chat-full") — same internal-flex-row approach as the Trial
@@ -977,32 +1156,33 @@ function AssistantPanelBody({
             // to be pointer-events:auto across its own full-width
             // wrapper.
             <div
-              className="absolute inset-y-0 right-0 w-full flex flex-col pointer-events-none"
+              // While the droplet swells into the card it stays veiled; the droplet's landing lifts the veil.
+              className="absolute inset-y-0 right-0 w-full flex flex-col pointer-events-none group-data-[liquid=expand]/stage:opacity-0!"
               aria-hidden={chatHidden}
               style={{
                 zIndex: 10,
-                transform: chatHidden ? "translateX(100%)" : "translateX(0)",
                 opacity: chatHidden ? 0 : 1,
-                transition: [
-                  `transform ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${chatDelay}ms`,
-                  `opacity ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${chatDelay}ms`,
-                ].join(", "),
+                // Hiding: stay until the droplet has covered the card, then drop out under it.
+                transition: reduceMotion ? "opacity 200ms ease" : chatHidden ? `opacity 0s linear ${slowMs(LIQUID_COVER_MS)}` : "none",
               }}
             >
               <div
                 ref={carousel.chatRef}
                 data-panel-card
-                className={`${isMobile ? mobilePaneClass : `${layoutMode === "dual" ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=chat]/stage:opacity-50 absolute inset-y-0 right-0 flex flex-col`}
+                className={`${isMobile ? mobilePaneClass : `${chatDocked ? PANEL_CARD_SECONDARY_CLASS : PANEL_CARD_CLASS} ${SPLIT_CARD_CLASS}`} group-data-[collapse=chat]/stage:opacity-50 absolute inset-y-0 right-0 flex flex-col`}
                 style={{
                   width: chatWidth,
                   pointerEvents: chatHidden ? "none" : "auto",
                   transition: [
-                    `width ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE} ${chatDelay}ms`,
-                    `background-color ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE}`,
-                    `box-shadow ${PANEL_TRANSITION_MS}ms ${PANEL_TRANSITION_EASE}`,
+                    `width ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE} ${slowMs(chatDelay)}`,
+                    `background-color ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE}`,
+                    `box-shadow ${slowMs(PANEL_TRANSITION_MS)} ${PANEL_TRANSITION_EASE}`,
+                    HISTORY_RECEDE_TRANSITION,
                   ].join(", "),
+                  ...historyRecede(historyOverDual, reduceMotion),
                 }}
               >
+              <HistoryDim on={historyOverDual} />
               <div className="relative flex flex-1 min-h-0">
                 <div
                   className={`hidden lg:flex lg:flex-col shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
@@ -1028,13 +1208,20 @@ function AssistantPanelBody({
                           <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />
                         </>
                       )}
-                      {!isMobile && <Tooltip label={isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}>
-                        <button
-                          onClick={() => setLayoutMode(isChatFullscreen ? "dual" : "chat-full")}
-                          aria-label={isChatFullscreen ? "Exit fullscreen" : "Fullscreen chat"}
-                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >
-                          {isChatFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={2} /> : <Maximize2 className="w-4 h-4" strokeWidth={2} />}
+                      {/* The one window control, on Chat only: minimize it into the
+                          ask bar under Trials. Chat on its own is allowed, not offered
+                          — drag the splitter all the way, or widen a table (see
+                          `chatWiden`) — so there it only needs the way back. */}
+                      {!isMobile && layoutMode === "dual" && <Tooltip label="Minimize chat">
+                        <button onClick={() => setLayoutMode("trial-full")} aria-label="Minimize chat" className={CHAT_WINDOW_BTN}>
+                          <Minimize2 className="w-4 h-4" strokeWidth={2} />
+                          <span className={CHAT_WINDOW_LABEL}>Minimize</span>
+                        </button>
+                      </Tooltip>}
+                      {!isMobile && isChatFullscreen && <Tooltip label="Show trials">
+                        <button onClick={() => setLayoutMode("dual")} aria-label="Show trials" className={CHAT_WINDOW_BTN}>
+                          <PanelLeftOpen className="w-4 h-4" strokeWidth={2} />
+                          <span className={CHAT_WINDOW_LABEL}>Show trials</span>
                         </button>
                       </Tooltip>}
                     </div>
@@ -1054,31 +1241,40 @@ function AssistantPanelBody({
           );
         })()}
 
-        {/* Search History as a scrim+overlay — "dual" already has two
-         * cards sharing the row, so History floats above them, anchored
-         * to the left edge of the Trial Panel card, instead of squeezing
-         * either one (squeeze is reserved for the fullscreen cases above,
-         * where there's only a single card to share space with). Always
-         * mounted (never conditionally rendered) while in "dual" so
-         * open/close can transition smoothly — same convention as the
-         * inline-squeeze History column and the Chat/Trial Panel width
-         * transitions above — instead of popping in/out instantly.
-         * Clicking the scrim (or anywhere outside the drawer, since the
-         * scrim covers the rest of this row) closes it. */}
+        {/* Search History over "dual": a floating drawer card, inset from the
+         * stage like the panels themselves, while both panels step back
+         * (see HISTORY_* and HistoryDim). Always mounted in "dual" so it can
+         * transition both ways. A transparent catcher over the rest of the
+         * row closes it on click; Escape closes it too. */}
         {!isMobile && layoutMode === "dual" && (
-          <div
-            className={`absolute inset-0 z-30 flex rounded-[32px] lg:rounded-[28px] overflow-hidden transition-opacity duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-              historyOpen ? "opacity-100" : "opacity-0 pointer-events-none"
-            }`}
-          >
+          <div aria-hidden={!historyOpen} inert={!historyOpen} className={`absolute inset-0 z-30 ${historyOpen ? "" : "pointer-events-none"}`}>
+            <div className="absolute inset-0" onClick={() => setHistoryOpen(false)} />
             <div
-              className="w-72 h-full bg-white dark:bg-[#181D26] border-r border-slate-200/70 dark:border-slate-700/60 shadow-xl flex flex-col transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-              style={{ transform: historyOpen ? "translateX(0)" : "translateX(-1rem)" }}
+              role="dialog"
+              aria-label="Search history"
+              className={`absolute inset-y-3 left-3 w-72 flex flex-col overflow-hidden rounded-[28px] border border-slate-200/70 dark:border-slate-700/60 bg-white dark:bg-[#181D26] ${HISTORY_CARD_SHADOW} ${
+                historyOpen ? "opacity-100" : "opacity-0"
+              }`}
+              style={{
+                transform: reduceMotion || historyOpen ? "translateX(0)" : "translateX(calc(-100% - 1.5rem))",
+                transition: `transform ${HISTORY_MS}ms ${HISTORY_EASE}, opacity ${reduceMotion ? 200 : historyOpen ? 120 : HISTORY_MS}ms ease-out`,
+              }}
             >
               <SearchHistoryPanelContent onClose={() => setHistoryOpen(false)} />
             </div>
-            <div className="flex-1 bg-black/20" onClick={() => setHistoryOpen(false)} />
           </div>
+        )}
+
+        {!isMobile && <LiquidBridge ref={liquidRef} />}
+        {revealSince !== null && (
+          <ChatRevealWatcher
+            key={revealSince}
+            since={revealSince}
+            onSettle={(reveal) => {
+              setRevealSince(null);
+              if (reveal) openChatForRun();
+            }}
+          />
         )}
 
         {!isMobile && (
@@ -1095,7 +1291,7 @@ function AssistantPanelBody({
                 side="right"
                 label={chatActivity === "unread" ? "Show chat (new reply)" : chatActivity === "running" ? "Show chat (replying)" : "Show chat"}
                 activity={chatActivity}
-                onRestore={() => setLayoutMode("dual")}
+                onRestore={showChatBeside}
               />
             )}
             {layoutMode === "chat-full" && !historyOpen && (
@@ -1105,26 +1301,37 @@ function AssistantPanelBody({
         )}
 
       </div>
+      </ChatComposerFocusContext.Provider>
       </MobileDockContext.Provider>
 
         {/* Mobile Search History: a left drawer over both panes. */}
         {isMobile && mobileSheet === "history" && (
-          <div className={`absolute inset-0 z-30 flex flex-row-reverse ${fullBleed ? "" : "rounded-[28px] overflow-hidden"} ${sheetClosing ? "pointer-events-none" : ""}`}>
+          // Same idea as the desktop drawer (the panes behind step back), tuned per device:
+          // - tablet: the same floating card, inset 12px, while the card pane recedes,
+          //   blurs and dims (see historyRecede / HistoryDim);
+          // - phone: edges are the screen's, so the drawer hugs the left edge (rounded on
+          //   the right) and the page behind is frosted by this full-screen scrim instead —
+          //   it has no card edge to leave crisp, and it fades with a swipe-to-close drag.
+          <div className={`absolute inset-0 z-30 flex ${sheetClosing ? "pointer-events-none" : ""}`}>
             <div
               ref={historyScrimRef}
-              className={`flex-1 bg-black/30 ${
-                sheetClosing ? "animate-out fade-out-0 fill-mode-forwards duration-200" : "animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+              className={`absolute inset-0 ${fullBleed ? "bg-slate-900/[0.12] dark:bg-black/45 backdrop-blur-[3px] [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none" : ""} ${
+                sheetClosing ? "animate-out fade-out-0 fill-mode-forwards duration-200" : "animate-in fade-in-0 duration-300 motion-reduce:animate-none"
               }`}
               onClick={dismissMobileSheet}
             />
             <div
               ref={historyDrawerRef}
-              className={`relative h-full flex flex-col bg-white dark:bg-[#181D26] border-r border-slate-200/70 dark:border-slate-700/60 ${
+              role="dialog"
+              aria-label="Search history"
+              className={`relative flex flex-col overflow-hidden bg-white dark:bg-[#181D26] border border-slate-200/70 dark:border-slate-700/60 ${HISTORY_CARD_SHADOW} ${
+                fullBleed ? "h-full rounded-r-[28px] border-l-0" : "m-3 rounded-[28px]"
+              } ${
                 sheetClosing
                   ? "animate-out fill-mode-forwards duration-200 slide-out-to-left"
-                  : "animate-in duration-200 motion-reduce:animate-none slide-in-from-left"
+                  : "animate-in duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none slide-in-from-left"
               }`}
-              style={{ width: "min(85%, 22rem)" }}
+              style={{ width: fullBleed ? "min(85%, 22rem)" : "18rem" }}
             >
               {/* Same header metrics as the Trials tab (pt-4, 28px row, mb-3), so opening it doesn't jump. */}
               <div className={`flex items-center justify-between mb-3 pt-4 shrink-0 ${HISTORY_PADDING_X}`}>
@@ -1135,7 +1342,7 @@ function AssistantPanelBody({
                   <button
                     onClick={dismissMobileSheet}
                     aria-label="Close search history"
-                    className="p-1.5 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className={HISTORY_CLOSE_BTN}
                   >
                     <X className="w-4 h-4" strokeWidth={2} />
                   </button>
@@ -1160,8 +1367,6 @@ function AssistantPanelBody({
           <MatchProfileModal
             onConfirm={(profile: MatchProfile, message: string) => {
               setShowMatchModal(false);
-              openChatForRun();
-              setAutoCloseChatPending(true);
               // Structured profile → straight to `trial_search`, no LLM
               // (agent's "panel_search" route); `message` is the chat record.
               aui.thread.append(routedMessage(message, "panel_search", { search_args: matchProfileToSearchArgs(profile) }));
@@ -1175,8 +1380,6 @@ function AssistantPanelBody({
             initialStep="prescreen"
             onConfirm={(message: string) => {
               setShowClinicianModal(false);
-              openChatForRun();
-              setAutoCloseChatPending(true);
               aui.thread.append(routedMessage(message, "trial_search"));
             }}
             onClose={() => setShowClinicianModal(false)}
@@ -1191,11 +1394,23 @@ function AssistantPanelBody({
 /** Shared "Search History" header + list, used both as an inline column
  * (desktop "dual" layout) and inside a floating overlay (desktop
  * fullscreen layouts) — see AssistantPanelBody. */
+/** A panel stepping back behind the History drawer: dimmed within its own corners (not the page or the gap); the card itself blurs (see `historyRecede`). */
+function HistoryDim({ on }: { on: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 z-40 rounded-[inherit] bg-slate-900/[0.1] dark:bg-black/40 transition-opacity ease-out ${on ? "opacity-100" : "opacity-0"}`}
+      style={{ transitionDuration: `${HISTORY_MS}ms` }}
+    />
+  );
+}
+
 function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
   return (
-    <div className="w-72 h-full flex flex-col pt-6 pb-6">
-      <div className={`flex items-center justify-between mb-2 shrink-0 ${HISTORY_PADDING_X}`}>
-        <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+    <div className="w-72 h-full flex flex-col pt-4 lg:pt-6 pb-6">
+      {/* Same header as the mobile History drawer and the panels: 18px title, X to close. */}
+      <div className={`flex items-center justify-between mb-3 shrink-0 ${HISTORY_PADDING_X}`}>
+        <span className="text-lg leading-7 font-semibold text-slate-900 dark:text-white">
           Search History
         </span>
         <Tooltip label="Close search history">
@@ -1204,9 +1419,9 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
             aria-label="Close search history"
             // -mr-1.5 cancels the button's own padding so the icon's right edge
             // lines up with the "New Search" button below.
-            className="p-1.5 -mr-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className={HISTORY_CLOSE_BTN}
           >
-            <PanelRightClose className="w-4 h-4" strokeWidth={2} />
+            <X className="w-4 h-4" strokeWidth={2} />
           </button>
         </Tooltip>
       </div>
@@ -1227,6 +1442,33 @@ function SearchHistoryPanelContent({ onClose }: { onClose: () => void }) {
  * `@container` (the panel/chat header) is ≥ @xl — narrower than that they
  * collapse back to icons so a long dynamic title isn't squeezed.
  */
+/**
+ * Follows the run a question started (messages from index `since` on) and
+ * settles once: `true` when the answer's first words arrive, `false` if the
+ * run turns into a trial search (its results land in the list instead) or
+ * ends without any answer text (stopped, failed).
+ */
+function ChatRevealWatcher({ since, onSettle }: { since: number; onSettle: (reveal: boolean) => void }) {
+  const signal = useAuiState((s) => {
+    const fresh = s.thread.messages.slice(since);
+    const answers = fresh.filter((m) => m.role === "assistant");
+    if (answers.some((m) => m.content.some((p) => p.type === "tool-call" && p.toolName === "trial_search"))) return "search";
+    if (answers.some((m) => m.content.some((p) => p.type === "text" && p.text.trim().length > 0))) return "text";
+    return s.thread.isRunning ? "running" : "idle";
+  });
+  const onSettleRef = useRef(onSettle);
+  onSettleRef.current = onSettle;
+  // "idle" right after sending can be the moment before the run starts; it
+  // only means "ended" once the run has been seen going.
+  const sawRunningRef = useRef(false);
+  useEffect(() => {
+    if (signal === "running") sawRunningRef.current = true;
+    else if (signal === "text") onSettleRef.current(true);
+    else if (signal === "search" || sawRunningRef.current) onSettleRef.current(false);
+  }, [signal]);
+  return null;
+}
+
 function TrialPanelHeaderIcons({
   historyOpen,
   onToggleHistory,

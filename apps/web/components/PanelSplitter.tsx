@@ -201,7 +201,7 @@ export function PanelSplitter({
       aria-valuemax={CHAT_MAX_PERCENT}
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
-      title="Drag to resize · drag to the edge to go fullscreen · double-click to reset"
+      title="Drag to resize · drag to the edge to hide a panel · double-click to reset"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endDrag(e)}

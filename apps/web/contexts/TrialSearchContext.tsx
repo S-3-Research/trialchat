@@ -104,6 +104,8 @@ type TrialSearchApi = {
   loadNextTrialSearchPage: () => Promise<void>;
   /** Toggles a trial in/out of the persistent multi-select (cards + composer pills), capped at MAX_SELECTED_TRIALS. */
   toggleTrialSelection: (trialId: string) => void;
+  /** Drops every pinned trial (all "Re:" pills). */
+  clearTrialSelection: () => void;
   /** Marks a trial as "just asked about" — transient pulse-fade card highlight, self-clears; never touches selection/pills. */
   markTrialAsked: (trialId: string) => void;
   /** Clears the "being asked" set — called by TrialPanel.tsx ~1.5s after the chat run finishes. */
@@ -390,6 +392,11 @@ export function TrialSearchProvider({
     });
   }, []);
 
+  const clearTrialSelection = useCallback(() => {
+    saveDelayRef.current = 150;
+    setSearch((prev) => (prev.selectedTrialIds?.length ? { ...prev, selectedTrialIds: [] } : prev));
+  }, []);
+
   // --- Thread-scoped persistence ------------------------------------
   //
   // Saves the *settled* search (never mid-flight "searching"/
@@ -587,6 +594,7 @@ export function TrialSearchProvider({
       updateTrialSearchSort,
       loadNextTrialSearchPage,
       toggleTrialSelection,
+      clearTrialSelection,
       markTrialAsked,
       clearAskedTrials,
       ingestChatToolResult,
@@ -606,6 +614,7 @@ export function TrialSearchProvider({
       updateTrialSearchSort,
       loadNextTrialSearchPage,
       toggleTrialSelection,
+      clearTrialSelection,
       markTrialAsked,
       clearAskedTrials,
       ingestChatToolResult,

@@ -25,7 +25,11 @@ export default function MainLayout({
           <ClinicianModeBanner />
         </div>
         <Header />
-        <main className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
+        {/* Clips sideways only (panes slide out horizontally): vertically, card
+            shadows — and the receding blur under Search History — may soften
+            into the header area instead of being cut off in a hard line. The
+            page itself (h-dvh, overflow-hidden) still bounds everything. */}
+        <main className="flex-1 min-h-0 flex flex-col relative overflow-x-clip">
             {children}
         </main>
       </div>

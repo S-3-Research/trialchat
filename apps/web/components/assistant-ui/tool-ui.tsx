@@ -10,9 +10,9 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   Search,
   AlertCircle,
-  Sparkles,
   BookOpen,
 } from "lucide-react";
+import { SuggestStarIcon } from "@/components/assistant-ui/AskInput";
 import {
   ReasoningPanel,
   type ReasoningStep,
@@ -333,10 +333,7 @@ export const SuggestionsWidget: DataMessagePartComponent<{
           onClick={() => aui.thread.append(suggestion)}
           className="group flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 -mx-2.5 text-left text-base text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 hover:text-slate-800 dark:hover:text-slate-100 transition-colors"
         >
-          <Sparkles
-            className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors"
-            strokeWidth={1.75}
-          />
+          <SuggestStarIcon className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors" />
           <span className="leading-snug">{suggestion}</span>
         </button>
       ))}

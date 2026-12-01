@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
-  ChevronRight, Loader2, ArrowRight,
+  ChevronRight, Loader2, ArrowRight, MessageSquareText,
 } from "lucide-react";
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
@@ -13,8 +13,9 @@ import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
 import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
 import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
-import { ASK_ROW_CLASS, GlassDock, StandaloneAskInput } from "./AskInput";
-import { ChatStatusChip, DockChatButton } from "@/components/MobileDock";
+import { GlassDock } from "./AskInput";
+import { useMobileDock } from "@/components/MobileDock";
+import { useChatComposerFocus } from "./chatLayoutContext";
 import type { AgentRoute } from "@/lib/agentRoute";
 
 const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -255,12 +256,14 @@ function YourSituation({ t, criteria, onUpdate, checking }: {
  * the top bar can show a one-line copy instead. Keyed by trial id so its
  * toggles reset per trial.
  */
-function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange }: {
+function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange, askRow }: {
   t: Trial;
   criteria?: TrialSearchCriteria;
   onUpdateCriteria?: (patch: Partial<TrialSearchCriteria>) => void;
   checking?: boolean;
   onTitleHiddenChange: (hidden: boolean) => void;
+  /** Quick questions + Next step, right under the key facts (when the sheet has no action footer). */
+  askRow?: ReactNode;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -335,6 +338,12 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
                 </div>
               ))}
             </dl>
+          )}
+          {askRow && (
+            <div className="mb-6">
+              <p className="mb-2 text-sm font-semibold text-slate-900 dark:text-white">About this trial</p>
+              <div className="flex flex-wrap gap-2">{askRow}</div>
+            </div>
           )}
 
           {/* Wide: eligibility on the left, a sticky facts column on the right.
@@ -487,52 +496,75 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
 }
 
 const QUICK_QUESTIONS = [
-  { label: "Summarize this trial", question: "Give me a plain-language summary", Icon: FileText },
+  { label: "Summarize", question: "Give me a plain-language summary", Icon: FileText },
   { label: "Explain eligibility", question: "Explain the eligibility criteria in plain language", Icon: ClipboardList },
 ] as const;
 
 /**
- * Footer of the sheet: ask Chat about this trial without leaving it — two
- * one-tap questions plus the shared ask box (same as the Chat composer,
- * dictation included). Every question names the trial explicitly, so it's
- * scoped to it without the trial having to be pinned first. Keyed by trial
- * so the draft resets.
+ * The sheet's ask actions. Every question names the trial explicitly, so
+ * it's scoped to it without the trial having to be pinned first.
+ *
+ * - Chat docked beside Trials: a footer row on the same baseline as the
+ *   Chat composer (whose box is the one ask box): questions on the left, led
+ *   by "Ask in chat", which moves the user to the composer with this trial as
+ *   its "Re:" scope (pinned via `onPin`) or, when it can't be pinned, named
+ *   in a prefilled draft; Save / Next step on the right.
+ * - Otherwise (mobile, Chat minimized) the Trials ask bar floats over the
+ *   sheet (TrialsDock), so there's no footer: the quick questions and Next
+ *   step sit under the key facts, Save in the top bar.
  */
-const ACTION_BTN =
-  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 [@media(hover:none)]:py-2.5 text-[0.8125rem] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+const ACTION_BASE =
+  "inline-flex items-center gap-2 h-10 rounded-full px-4 text-sm font-semibold transition-[color,background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100";
+/** One-tap questions. */
+const ACTION_ASK = `${ACTION_BASE} text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25`;
+/** The way into the composer: the footer's one solid button, matching the composer's Send. */
+const ACTION_PRIMARY = `${ACTION_BASE} text-white bg-blue-600 hover:bg-blue-700`;
+/** Done to the trial rather than asked about it (Save, Next step); the ask pill's white-and-hairline material. */
+const ACTION_NEUTRAL = `${ACTION_BASE} text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800`;
+/** Save once saved: the same pill, in the cards' "Saved" blue. */
+const ACTION_SAVED = `${ACTION_BASE} text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/40 hover:bg-blue-50 dark:hover:bg-blue-500/10`;
+/** Save in the compact top bar: same toggle, header-sized. */
+const HEADER_SAVE = (saved: boolean) =>
+  `inline-flex items-center gap-1.5 h-8 rounded-full px-2.5 @md:px-3 text-[0.8125rem] font-semibold border transition-[color,background-color,transform] duration-150 active:scale-[0.97] ${
+    saved
+      ? "text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/40 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+      : "text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800"
+  }`;
 
-function AskBox({ t, disabled, onAsk, actions }: { t: Trial; disabled?: boolean; onAsk?: (question: string, route?: AgentRoute) => void; actions?: ReactNode }) {
-  const name = t.title ?? t.id ?? "this trial";
+const trialName = (t: Trial) => t.title ?? t.id ?? "this trial";
+
+function QuickQuestions({ t, disabled, onAsk }: { t: Trial; disabled?: boolean; onAsk: (question: string, route?: AgentRoute) => void }) {
+  return QUICK_QUESTIONS.map(({ label, question: q, Icon }) => (
+    <button key={label} type="button" disabled={disabled} title={disabled ? "Available when the current reply finishes" : undefined} onClick={() => onAsk(`${q} for "${trialName(t)}".`, "trial_qa")} className={ACTION_ASK}>
+      <Icon className="w-4 h-4" strokeWidth={2} />
+      {label}
+    </button>
+  ));
+}
+
+function AskBox({ t, disabled, onAsk, onPin, actions }: {
+  t: Trial;
+  disabled?: boolean;
+  onAsk?: (question: string, route?: AgentRoute) => void;
+  onPin?: () => boolean;
+  /** Save / Next step. */
+  actions: ReactNode;
+}) {
+  const about = `About "${trialName(t)}"${t.id && t.title ? ` (${t.id})` : ""}: `;
+  const focusChat = useChatComposerFocus();
   return (
-    <div className={`${ASK_ROW_CLASS} flex flex-col gap-2.5`}>
-      <ChatStatusChip />
-      <ScrollRow className="gap-2">
-        {onAsk && QUICK_QUESTIONS.map(({ label, question: q, Icon }) => (
-          <button
-            key={label}
-            type="button"
-            disabled={disabled}
-            onClick={() => onAsk(`${q} for "${name}".`, "trial_qa")}
-            className={ACTION_BTN}
-          >
-            <Icon className="w-3.5 h-3.5" strokeWidth={2} />
-            {label}
+    <div className={`${COLUMN} @container flex min-h-14 items-center gap-2`}>
+      <ScrollRow className="flex-1 gap-2">
+        {onAsk && focusChat && (
+          // Only pins and moves to the composer — nothing is sent, so it works mid-reply too.
+          <button type="button" onClick={() => focusChat(onPin?.() ? undefined : about)} className={ACTION_PRIMARY}>
+            <MessageSquareText className="w-4 h-4" strokeWidth={2} />
+            Ask in chat
           </button>
-        ))}
-        {actions}
+        )}
+        {onAsk && <QuickQuestions t={t} disabled={disabled} onAsk={onAsk} />}
       </ScrollRow>
-      {onAsk && (
-        <div className="flex items-end gap-2">
-          <DockChatButton />
-          <div className="flex-1 min-w-0">
-            <StandaloneAskInput
-              ariaLabel="Ask about this trial"
-              placeholder="Ask about this trial…"
-              onSend={(question) => onAsk(`About "${name}"${t.id && t.title ? ` (${t.id})` : ""}: ${question}`)}
-            />
-          </div>
-        </div>
-      )}
+      <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }
@@ -551,6 +583,7 @@ export function TrialDetailsSheet({
   open,
   onClose,
   onAsk,
+  onPin,
   askDisabled,
   position,
   onPrev,
@@ -569,6 +602,8 @@ export function TrialDetailsSheet({
   /** Sends a question about this trial (already naming it) to Chat. Omit to hide the ask box.
    * `route` is set for the preset quick questions; free text is left to the classifier. */
   onAsk?: (question: string, route?: AgentRoute) => void;
+  /** Pins this trial as Chat's "Re:" scope, for "Ask in chat" while Chat is docked beside Trials. False if it can't be pinned. */
+  onPin?: () => boolean;
   /** True while a Chat answer is in flight. */
   askDisabled?: boolean;
   /** Where this trial sits in the result list ("2 of 9"). */
@@ -629,6 +664,8 @@ export function TrialDetailsSheet({
   const shortBackLabel = backLabel.replace(/^back to\s+/i, "").replace(/^./, (c) => c.toUpperCase());
   const sheetRef = useRef<HTMLDivElement>(null);
   useSwipeToDismiss(sheetRef, open, onClose, { direction: "right" });
+  // The Trials ask bar floats over this sheet (see TrialsDock): no footer of our own.
+  const docked = !!useMobileDock();
   return (
     <div
       ref={sheetRef}
@@ -665,6 +702,17 @@ export function TrialDetailsSheet({
                 >
                   {t.title ?? "Untitled trial"}
                 </p>
+                {docked && t.id && showBookmark && (
+                  <BookmarkButton
+                    trial={t}
+                    sourceThreadId={sourceThreadId}
+                    sourceSearchId={sourceSearchId}
+                    showLabel
+                    iconClassName="w-4 h-4"
+                    pillClassName={HEADER_SAVE}
+                    labelClassName="hidden @md:inline"
+                  />
+                )}
                 {pos && pos.total > 1 && (
                   <div className="-mr-1.5 shrink-0 flex items-center gap-0.5">
                     <button type="button" className={NAV_BTN} onClick={onPrev} disabled={!onPrev} aria-label="Previous trial" title="Previous trial (←)">
@@ -683,7 +731,29 @@ export function TrialDetailsSheet({
 
           {/* The body scrolls under the frosted ask bar; toasts float just above it. */}
           <div className="relative flex-1 min-h-0 flex flex-col">
-          <DetailsBody key={t.id ?? t.title} t={t} criteria={criteria} onUpdateCriteria={onUpdateCriteria} checking={checking} onTitleHiddenChange={setTitleHidden} />
+          <DetailsBody
+            key={t.id ?? t.title}
+            t={t}
+            criteria={criteria}
+            onUpdateCriteria={onUpdateCriteria}
+            checking={checking}
+            onTitleHiddenChange={setTitleHidden}
+            askRow={docked ? (
+              <>
+                {onAsk && <QuickQuestions t={t} disabled={askDisabled} onAsk={onAsk} />}
+                {/* Placeholder for an upcoming "what to do next" flow. */}
+                <button type="button" className={ACTION_NEUTRAL} onClick={() => {}}>
+                  Next step
+                  <ArrowRight className="w-4 h-4" strokeWidth={2} />
+                </button>
+              </>
+            ) : undefined}
+          />
+          {docked ? (
+            <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4" style={{ bottom: "calc(var(--dock-h, 0px) + 0.75rem)" }}>
+              <ToastSlot active={open} />
+            </div>
+          ) : (
           <GlassDock above={<ToastSlot active={open} />}>
           <div className={`${PANEL_PADDING_X} pt-5 pb-6`}>
             <AskBox
@@ -691,6 +761,7 @@ export function TrialDetailsSheet({
               t={t}
               disabled={askDisabled}
               onAsk={onAsk}
+              onPin={onPin}
               actions={
                 <>
                   {t.id && showBookmark && (
@@ -699,20 +770,22 @@ export function TrialDetailsSheet({
                       sourceThreadId={sourceThreadId}
                       sourceSearchId={sourceSearchId}
                       showLabel
-                      iconClassName="w-3.5 h-3.5"
-                      pillClassName={ACTION_BTN}
+                      iconClassName="w-4 h-4"
+                      pillClassName={(saved) => (saved ? ACTION_SAVED : ACTION_NEUTRAL)}
+                      labelClassName="hidden @2xl:inline"
                     />
                   )}
                   {/* Placeholder for an upcoming "what to do next" flow. */}
-                  <button type="button" className={ACTION_BTN} onClick={() => {}}>
-                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={2} />
+                  <button type="button" className={ACTION_NEUTRAL} onClick={() => {}}>
                     Next step
+                    <ArrowRight className="w-4 h-4" strokeWidth={2} />
                   </button>
                 </>
               }
             />
           </div>
           </GlassDock>
+          )}
           </div>
         </ToastScope>
       )}

@@ -5,7 +5,7 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import type { ThreadContextScope } from "@/lib/bookmarks";
 import type { Trial } from "@/lib/types/trialSearch";
 import { TrialCard } from "@/components/assistant-ui/TrialCard";
-import { TrialPanelShell } from "@/components/assistant-ui/TrialPanelShell";
+import { TrialPanelShell, TrialsDock } from "@/components/assistant-ui/TrialPanelShell";
 import { TrialDetailsSheet } from "@/components/assistant-ui/TrialDetailsSheet";
 
 export type TrialSnapshot = Exclude<ThreadContextScope, { type: "trial_search" }>;
@@ -17,13 +17,11 @@ export type TrialSnapshot = Exclude<ThreadContextScope, { type: "trial_search" }
  * (snapshots carry no search criteria/match reports). Details come only
  * from the saved snapshot — never re-fetched.
  */
-export function BookmarkSnapshotPanel({ scope, headerActions, isFullscreen, onToggleFullscreen, onAsk }: {
+export function BookmarkSnapshotPanel({ scope, headerActions, onAsk }: {
   scope: TrialSnapshot;
   onClose?: () => void;
   headerActions?: ReactNode;
-  isFullscreen?: boolean;
-  onToggleFullscreen?: () => void;
-  /** Lets the parent surface Chat (e.g. leave Trial fullscreen) when a question is sent. */
+  /** Lets the parent surface Chat (bring it back beside Trials) when a question is sent. */
   onAsk?: (question: string) => void;
 }) {
   const aui = useAui();
@@ -58,14 +56,11 @@ export function BookmarkSnapshotPanel({ scope, headerActions, isFullscreen, onTo
   const date = new Date(scope.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
   return (
-    <div className="relative w-full h-full">
+    <div data-dock-host className="relative w-full h-full">
       <TrialPanelShell
         title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "bookmarked" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`}
         ariaLabel="Trial Panel"
-        askPlaceholder="Ask about trials…"
         count={0}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={onToggleFullscreen}
         headerActions={headerActions}
         description={<div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
           <p>{scope.trialIds.length} {scope.trialIds.length === 1 ? "trial" : "trials"} in this conversation</p>
@@ -74,7 +69,7 @@ export function BookmarkSnapshotPanel({ scope, headerActions, isFullscreen, onTo
           <p>Trial details reflect what was saved at that time and are not refreshed.</p>
         </div>}
       >
-        <div className="flex flex-col gap-3 pt-4 pb-4">
+        <div className="flex flex-col gap-3 pt-3.5 pb-4">
           {trials.map((trial, index) => {
             const id = trial.id!;
             const saved = trialsById.has(id);
@@ -110,6 +105,10 @@ export function BookmarkSnapshotPanel({ scope, headerActions, isFullscreen, onTo
         onAsk={(question) => ask(detailTrial?.id, question)}
         backLabel="Back to trials"
         showBookmark={false}
+      />
+      <TrialsDock
+        placeholder="Ask about trials…"
+        detail={detailTrial ? { trial: detailTrial, onAsk: (question) => ask(detailTrial.id, question) } : undefined}
       />
     </div>
   );

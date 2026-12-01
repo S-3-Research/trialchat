@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X as XIcon, Check, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
 import type { Trial } from "@/lib/types/trialSearch";
-import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
-import { useBookmarks } from "@/hooks/useBookmarks";
+import { BookmarkButton, saveToggleClass } from "@/components/bookmarks/BookmarkButton";
+import { ThinkingRing } from "@/components/ui/ThinkingRing";
 import type { AgentRoute } from "@/lib/agentRoute";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
 
@@ -48,7 +48,7 @@ const LIST_ITEM_RE = /^(?:[-*\u2022]|\d+[.)])\s+(.*)$/;
 type EligibilitySection = { heading: string | null; lines: string[] };
 
 const MENU_ITEM_CLS =
-  "flex w-full items-center gap-2 text-left px-3 py-2 [@media(hover:none)]:py-3 text-[0.8125rem] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800";
+  "flex w-full items-center gap-2 text-left px-3 py-2 [@media(hover:none)]:py-3 text-[0.8125rem] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed";
 
 function parseEligibilityText(text: string): EligibilitySection[] {
   const rawLines = text
@@ -205,8 +205,6 @@ export function TrialCard({
       window.removeEventListener("keydown", onKey);
     };
   }, [askMenuOpen]);
-  const { isTrialBookmarked } = useBookmarks();
-  const bookmarked = !isSnapshot && !!trial.id && isTrialBookmarked(trial.id);
   const phase = trial.phases?.[0];
   const ages = formatAgeRange(trial.min_age, trial.max_age);
   const trialLabel = trial.title ?? trial.id ?? "this trial";
@@ -216,10 +214,11 @@ export function TrialCard({
    * "Ask TrialChat" presets (Summary/Eligibility) are fire-and-forget:
    * they send a fully-formed question immediately (naming the trial
    * explicitly) and mark the trial as "being asked" via `onAsked()` — a
-   * concept fully separate from the persistent multi-select: it drives a
-   * distinct green pulse (not the blue selection highlight) and locks the
-   * rest of the panel for the duration of the run (see TrialPanel's
-   * `locked`/`askedTrialIds` handling below). Clicking the card itself
+   * concept fully separate from the persistent multi-select: it adds the
+   * breathing "working on it" outline and an "Answering…" badge on top of
+   * the (static) blue selection highlight; while the run lasts, further
+   * preset questions wait (`locked`) but the card stays usable (see
+   * TrialPanel's `askedTrialIds` handling). Clicking the card itself
    * toggles persistent selection — highlight + composer pill — and
    * supports selecting up to MAX_SELECTED_TRIALS trials for comparison.
    */
@@ -230,12 +229,10 @@ export function TrialCard({
     onAsked();
     onAsk(`${question} for "${trialLabel}".`, "trial_qa");
   };
-  // While a run is in flight, only the card(s) actually being asked about
-  // stay fully interactive/visible; every other card dims under a
-  // translucent mask and stops accepting clicks — makes it obvious at a
-  // glance which trial the in-flight answer belongs to, and prevents
-  // firing a second question (or changing selection) mid-run.
-  const dimmed = locked && !asked;
+  // While a run is in flight the list stays fully usable — open details,
+  // save, pin for the next question; the "Answering…" outline is what marks
+  // the trial(s) the reply is about. Only sending another question waits
+  // (`locked` disables the preset questions).
   const nearest = trial.locations?.[0]; // locations are sorted nearest-first
   const place = nearest ? formatPlace(nearest) : undefined;
   const moreSites = (trial.locations?.length ?? 0) - 1;
@@ -250,37 +247,19 @@ export function TrialCard({
 
   return (
     <div
-      className={`group/card @container relative rounded-2xl border ${isSaved ? "flex h-full flex-col p-5" : "p-4 xl:p-5"} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
-        dimmed
-          ? "cursor-default"
-          : "cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)]"
-      } ${
-        asked
-          ? "border-emerald-300 dark:border-emerald-500/50 bg-emerald-50/60 dark:bg-emerald-500/10"
-          : selected
+      className={`group/card @container relative rounded-2xl border ${isSaved ? "flex h-full flex-col p-5" : "p-4 xl:p-5"} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] ${
+        asked || selected
           ? "border-blue-300 dark:border-blue-500/50 bg-blue-50/50 dark:bg-blue-500/10"
-          : `border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 ${dimmed ? "" : "hover:border-slate-300 dark:hover:border-slate-600"}`
+          : `border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600`
       }`}
       tabIndex={0}
       {...(isSaved ? { role: "checkbox", "aria-checked": selected } : {})}
       aria-label={`${trial.title ?? trial.id ?? "Trial"}${selected && !isSaved ? ", highlighted" : ""}`}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (!dimmed) (onOpenDetails ?? onToggleSelect)(); } }}
-      onClick={dimmed ? undefined : onOpenDetails ?? onToggleSelect}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (onOpenDetails ?? onToggleSelect)(); } }}
+      onClick={onOpenDetails ?? onToggleSelect}
     >
-      {/* Pulsing green outline while Chat is answering about this trial. */}
-      {asked && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -inset-px rounded-[inherit] ring-2 ring-emerald-400/70 dark:ring-emerald-400/50 animate-pulse motion-reduce:animate-none"
-        />
-      )}
-      {/* Dims + locks every other row while a run is in flight. */}
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute -inset-px z-10 rounded-[inherit] bg-white/60 dark:bg-slate-950/60 transition-opacity duration-300 ${
-          dimmed ? "opacity-100" : "opacity-0"
-        }`}
-      />
+      {/* Chat is answering about this trial: the shared "working on it" outline (plus the "Answering…" badge below). */}
+      <ThinkingRing active={asked} />
 
       <div className={`flex flex-col gap-3 @lg:flex-row @lg:gap-5 ${isSaved ? "flex-1" : ""}`}>
         {/* What it is */}
@@ -299,7 +278,7 @@ export function TrialCard({
               </span>
             ) : (
               /* Result number stays: chat answers may refer to "#2". */
-              <span className={`font-mono text-xs tabular-nums ${asked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
+              <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
                 #{index + 1}
               </span>
             )}
@@ -318,17 +297,16 @@ export function TrialCard({
                 {k}
               </span>
             ))}
-            {selected && !asked && !isSaved && (
+            {(asked || selected) && !isSaved && (
               <span className="ml-1 rounded-full bg-blue-100 dark:bg-blue-500/20 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
-                In chat
+                {asked ? "Answering…" : "In chat"}
               </span>
             )}
           </p>
           <h3
-            className={`text-base font-semibold leading-snug line-clamp-2 transition-colors ${isSaved ? "min-h-[2lh]" : ""} ${
-              asked
-                ? "text-emerald-700 dark:text-emerald-400"
-                : `text-slate-900 dark:text-white ${dimmed ? "" : "group-hover/card:text-blue-700 dark:group-hover/card:text-blue-300"}`
+            // Capped measure: on a wide card a one-line title is too long to scan, so it wraps instead.
+            className={`max-w-[60ch] text-base font-semibold leading-snug line-clamp-2 transition-colors ${isSaved ? "min-h-[2lh]" : ""} ${
+              "text-slate-900 dark:text-white group-hover/card:text-blue-700 dark:group-hover/card:text-blue-300"
             }`}
           >
             {trial.title ?? "Untitled trial"}
@@ -424,33 +402,22 @@ export function TrialCard({
                 onToggle={onBookmarkToggle}
                 showLabel
                 iconClassName="w-3.5 h-3.5"
-                pillClassName={`text-[0.8125rem] font-semibold pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
-                  bookmarked
-                    ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                }`}
+                pillClassName={(saved) => `${saveToggleClass(saved)} text-[0.8125rem] pl-2.5 pr-3 py-1.5 [@media(hover:none)]:py-2.5 gap-1.5`}
               />
             )}
             <div>
               <button
                 type="button"
-                disabled={locked}
-                title={locked ? "Wait for the current response to finish" : undefined}
                 aria-label="Ask TrialChat about this trial"
                 aria-haspopup="menu"
                 aria-expanded={askMenuOpen}
-                className={`text-[0.8125rem] font-semibold transition-colors pl-2.5 pr-2 py-1.5 [@media(hover:none)]:py-2.5 rounded-xl flex items-center gap-1.5 ${
-                  locked
-                    ? "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
-                    : asked
-                    ? "text-emerald-700 dark:text-emerald-400 bg-emerald-100 hover:bg-emerald-200/70 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
-                    : selected
+                className={`text-[0.8125rem] font-semibold transition-colors pl-2.5 pr-2 py-1.5 [@media(hover:none)]:py-2.5 rounded-full flex items-center gap-1.5 ${
+                  asked || selected
                     ? "text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-500/25"
                     : "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20"
                 }`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (locked) return;
                   const r = e.currentTarget.getBoundingClientRect();
                   setAskMenu((current) =>
                     current
@@ -509,11 +476,12 @@ export function TrialCard({
                     <div className="my-1 border-t border-slate-200/70 dark:border-slate-700/60" />
                     </>}
                     <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-slate-400 dark:text-slate-500">Quick questions</p>
-                    <button type="button" onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
+                    {locked && <p className="px-3 pb-1 text-xs text-slate-400 dark:text-slate-500">Available when the current reply finishes</p>}
+                    <button type="button" disabled={locked} onClick={sendPresetQuestion("Give me a plain-language summary")} role="menuitem" className={MENU_ITEM_CLS}>
                       <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
                       Summarize this trial
                     </button>
-                    <button type="button" onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")} role="menuitem" className={MENU_ITEM_CLS}>
+                    <button type="button" disabled={locked} onClick={sendPresetQuestion("Explain the eligibility criteria in plain language")} role="menuitem" className={MENU_ITEM_CLS}>
                       <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2} />
                       Explain eligibility
                     </button>

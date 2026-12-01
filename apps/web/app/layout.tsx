@@ -2,7 +2,6 @@ import Script from "next/script";
 import type { Metadata } from "next";
 import "./globals.css";
 import { FontSizeProvider } from "@/contexts/FontSizeContext";
-import { VoiceInputModeProvider } from "@/contexts/VoiceInputModeContext";
 import { ColorSchemeProvider } from "@/contexts/ColorSchemeContext";
 import { ThemeScript } from "@/components/ThemeScript";
 import { GlobalToastLayer } from "@/components/ui/Toast";
@@ -42,10 +41,8 @@ export default function RootLayout({
         <body className="antialiased min-h-dvh flex flex-col bg-slate-950">
           <ColorSchemeProvider>
             <FontSizeProvider>
-              <VoiceInputModeProvider>
-                {children}
-                <GlobalToastLayer />
-              </VoiceInputModeProvider>
+              {children}
+              <GlobalToastLayer />
             </FontSizeProvider>
           </ColorSchemeProvider>
         </body>

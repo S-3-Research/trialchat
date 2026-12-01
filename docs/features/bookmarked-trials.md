@@ -48,9 +48,9 @@ LangGraph run writes can remain pending and otherwise break history reads.
 The Snapshot Panel reuses `TrialPanelShell`, `TrialCard` and `TrialDetailsSheet`,
 so it looks and behaves like the regular Trial Panel: the same cards, clicking a
 card opens the same details sheet (with previous/next), and the card's Ask
-presets and the sheet's ask box send questions to this conversation. Both the
-Snapshot Panel and Chat can go fullscreen; entering a scoped thread starts in
-the side-by-side layout. Everything shown comes from the trial details saved at
+presets and the sheet's ask actions send questions to this conversation. Chat
+can be minimized from its header (it folds into the ask bar under the Snapshot
+Panel); entering a scoped thread starts in the side-by-side layout. Everything shown comes from the trial details saved at
 capture time (never re-fetched). It has no bookmark toggle (in cards or the
 sheet), "Ask my own question" pin, search/refine controls, "Your situation",
 or pagination. Scope loading failures block the composer/search controls until

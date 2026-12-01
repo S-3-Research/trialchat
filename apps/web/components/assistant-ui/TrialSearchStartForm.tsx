@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useAui } from "@assistant-ui/react";
-import { ChevronDown, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import type { TrialSearchCriteria, TrialSearchSort } from "@/lib/types/trialSearch";
 import { US_STATES, toStateCode } from "@/lib/usLocations";
@@ -11,8 +11,8 @@ import { routedMessage } from "@/lib/agentRoute";
 import { criteriaToSearchArgs } from "./TrialSearchChatBridge";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { DockChatButton } from "@/components/MobileDock";
-import { GlassDock } from "./AskInput";
-import { PANEL_BLEED_INSET_X, PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
+import { ASK_RAISED_SHADOW, ASK_ROW_CLASS, GlassDock } from "./AskInput";
+import { DOCK_PADDING_Y, PANEL_BLEED_INSET_X, PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
 
 /**
@@ -80,6 +80,133 @@ function Select({ className, ...props }: ComponentPropsWithoutRef<"select">) {
     );
 }
 
+/** A field title, with a dot when (refining) the field differs from the current search. */
+function Label({ htmlFor, id, changed, children, aside }: { htmlFor?: string; id?: string; changed?: boolean; children: ReactNode; aside?: ReactNode }) {
+    return (
+        <div className={LABEL_ROW_CLS}>
+            <label htmlFor={htmlFor} id={id} className={`${LABEL_TEXT_CLS} inline-flex items-center gap-1.5`}>
+                {children}
+                {changed && (
+                    <>
+                        <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+                        <span className="sr-only">(changed)</span>
+                    </>
+                )}
+            </label>
+            {aside}
+        </div>
+    );
+}
+
+/** Related fields under one small heading, set apart from the next group. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-4 border-t border-slate-200/70 dark:border-slate-700/60 pt-5">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{title}</h3>
+            {children}
+        </section>
+    );
+}
+
+/**
+ * One-of-several choice (a radio group) as a segmented control, the height
+ * of a text field. The white "selected" pill slides to the chosen option
+ * (a transform, so it retargets mid-slide on quick taps); no slide under
+ * reduced motion.
+ */
+function Segmented<T extends string>({ labelledBy, value, options, onChange }: {
+    labelledBy: string;
+    value: T;
+    options: readonly { value: T; label: string }[];
+    onChange: (value: T) => void;
+}) {
+    const index = Math.max(0, options.findIndex((o) => o.value === value));
+    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const next = options[(index + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length];
+        onChange(next.value);
+        (e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[options.indexOf(next)])?.focus();
+    };
+    // Options share the track equally (grid auto-cols-fr, 4px gaps), so the pill moves by whole slots.
+    const GAP_PX = 4;
+    return (
+        <div role="radiogroup" aria-labelledby={labelledBy} onKeyDown={onKeyDown} className="relative grid grid-flow-col auto-cols-fr gap-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 p-1">
+            <span
+                aria-hidden
+                className="pointer-events-none absolute inset-y-1 left-1 rounded-lg bg-white dark:bg-slate-900 shadow-sm ring-1 ring-blue-200 dark:ring-blue-500/40 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                style={{
+                    width: `calc((100% - 8px - ${(options.length - 1) * GAP_PX}px) / ${options.length})`,
+                    transform: `translateX(calc(${index} * (100% + ${GAP_PX}px)))`,
+                }}
+            />
+            {options.map((o) => {
+                const on = o.value === value;
+                return (
+                    <button
+                        key={o.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        tabIndex={on ? 0 : -1}
+                        onClick={() => onChange(o.value)}
+                        className={`relative h-[34px] rounded-lg px-2 text-[15px] font-medium transition-colors duration-200 ${on
+                            ? "text-blue-700 dark:text-blue-300"
+                            : "text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+                            }`}
+                    >
+                        {o.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+// The composer's pill (see ASK_PILL_CLASS): 56px, white, hairline, raised shadow.
+const ACTION_BAR_CLS = `flex h-14 min-w-0 flex-1 items-center gap-1.5 rounded-[26px] border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 pl-5 pr-2.5 ${ASK_RAISED_SHADOW}`;
+// The composer's Send, widened to a labelled pill.
+const BAR_PRIMARY_CLS =
+    "shrink-0 inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-b from-blue-500 to-blue-600 px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_2px_6px_-1px_rgb(37_99_235/0.45)] hover:to-blue-700 active:scale-[0.96] transition-transform duration-100 disabled:from-slate-100 disabled:to-slate-100 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed disabled:active:scale-100 dark:disabled:from-slate-800 dark:disabled:to-slate-800 dark:disabled:text-slate-500";
+const BAR_GHOST_CLS =
+    "shrink-0 inline-flex h-9 items-center rounded-full px-3.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.96] transition-[transform,background-color] duration-100";
+
+type ParsedLocation = { city?: string; state?: string; zipcode?: string };
+
+/** One location field: a ZIP, a state, "City, ST" / "City, State", or a city. */
+function parseLocation(text: string): ParsedLocation {
+    const t = text.trim();
+    if (!t) return {};
+    if (/^\d{5}$/.test(t)) return { zipcode: t };
+    const whole = toStateCode(t);
+    if (whole) return { state: whole };
+    const comma = t.lastIndexOf(",");
+    if (comma > 0) {
+        const code = toStateCode(t.slice(comma + 1));
+        if (code) return { city: t.slice(0, comma).trim(), state: code };
+    }
+    return { city: t };
+}
+
+function formatLocation(c: { city?: string; state?: string; zipcode?: string }): string {
+    if (c.zipcode) return c.zipcode;
+    const code = toStateCode(c.state) ?? c.state;
+    if (c.city) return [c.city, code].filter(Boolean).join(", ");
+    return code ? (US_STATES.find((s) => s.code === code)?.name ?? code) : "";
+}
+
+/** How the field was read, in words — so a typed ZIP or "Portland" can be checked before searching. */
+function describeLocation(l: ParsedLocation): string | undefined {
+    const stateName = l.state ? (US_STATES.find((s) => s.code === l.state)?.name ?? l.state) : undefined;
+    if (l.zipcode) return `Near ZIP code ${l.zipcode}`;
+    if (l.city && stateName) return `Near ${l.city}, ${stateName}`;
+    if (l.city) return `Near ${l.city} — add a state (e.g. "${l.city}, MA") to be precise`;
+    if (stateName) return `Anywhere in ${stateName}`;
+    return undefined;
+}
+
+const CITY_SUGGESTIONS = US_STATES.flatMap((s) => s.cities.map((c) => `${c}, ${s.code}`));
+
 const TYPING_FIELD_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea';
 // Must match the `typing` custom variant in globals.css.
 const PHONE_TYPING_QUERY = "(width < 48rem) and (pointer: coarse)";
@@ -117,8 +244,10 @@ export function TrialSearchStartForm({
 }: {
     mode?: "new" | "refine";
     initialCriteria?: TrialSearchCriteria;
+    /** Kept as-is: there's no sort control (not supported by the search backend yet). */
     initialSort?: TrialSearchSort;
     onSubmitted?: () => void;
+    /** Refine mode: leave without applying (a Cancel beside Apply). */
     onCancel?: () => void;
 }) {
     const aui = useAui();
@@ -126,14 +255,13 @@ export function TrialSearchStartForm({
     const c = initialCriteria ?? {};
     // New searches start with the site's core condition pre-filled (same
     // default as the home-page Match modal), so the form is ready to submit.
-    const [conditions, setConditions] = useState(
-        c.conditions?.join(", ") ?? (mode === "new" ? CONDITION_PRESETS[0] : "")
+    const [conditions, setConditions] = useState<string[]>(
+        c.conditions?.length ? c.conditions : mode === "new" ? [CONDITION_PRESETS[0]] : []
     );
-    const [city, setCity] = useState(c.city ?? "");
-    const [zipcode, setZipcode] = useState(c.zipcode ?? "");
-    const [state, setState] = useState(toStateCode(c.state) ?? c.state ?? "");
+    const [conditionDraft, setConditionDraft] = useState("");
+    const [location, setLocation] = useState(formatLocation(c));
     const [radius, setRadius] = useState(c.pref_distance !== undefined ? String(c.pref_distance) : "");
-    const [sex, setSex] = useState<TrialSearchCriteria["sex"]>(c.sex ?? "all");
+    const [sex, setSex] = useState<NonNullable<TrialSearchCriteria["sex"]>>(c.sex ?? "all");
     const [ageMode, setAgeMode] = useState<"range" | "exact">(
         c.age === undefined && (c.min_age !== undefined || c.max_age !== undefined) ? "range" : "exact"
     );
@@ -142,7 +270,7 @@ export function TrialSearchStartForm({
     const [maxAge, setMaxAge] = useState(c.max_age ?? AGE_MAX);
     const [recruiting, setRecruiting] = useState<"all" | "recruiting">(c.recruitingStatus === "recruiting" ? "recruiting" : "all");
     const [interventionTypes, setInterventionTypes] = useState<string[]>(c.intervention_types ?? []);
-    const [sort, setSort] = useState<TrialSearchSort>(initialSort ?? "relevance");
+    const sort = initialSort ?? "relevance";
 
     // New searches pre-fill age / sex / ZIP from the profile saved by the
     // home-page Match modal. Read after mount (localStorage isn't available
@@ -157,21 +285,32 @@ export function TrialSearchStartForm({
         }
         if (!c.sex && (profile.gender === "male" || profile.gender === "female")) setSex(profile.gender);
         const zip = profile.zipcode?.trim().slice(0, 5);
-        if (!c.zipcode && zip && /^\d{5}$/.test(zip)) setZipcode(zip);
+        if (!c.city && !c.state && !c.zipcode && zip && /^\d{5}$/.test(zip)) setLocation(zip);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time pre-fill on mount
     }, []);
 
-    const cityListId = useId();
-    const stateEntry = US_STATES.find((s) => s.code === state);
-    const conditionList = conditions.split(",").map((x) => x.trim()).filter(Boolean);
-    const hasCondition = (preset: string) => conditionList.some((x) => x.toLowerCase() === preset.toLowerCase());
-    const toggleConditionPreset = (preset: string) =>
-        setConditions(
-            (hasCondition(preset)
-                ? conditionList.filter((x) => x.toLowerCase() !== preset.toLowerCase())
-                : [...conditionList, preset]
-            ).join(", ")
-        );
+    const ids = useId();
+    const fieldId = (name: string) => `${ids}-${name}`;
+
+    // Conditions: chips for what's in the search, a box to add more (Enter or comma).
+    const hasCondition = (name: string) => conditions.some((x) => x.toLowerCase() === name.toLowerCase());
+    const addConditions = (names: string[]) =>
+        setConditions((prev) => {
+            const next = [...prev];
+            for (const raw of names) {
+                const name = raw.trim();
+                if (name && !next.some((x) => x.toLowerCase() === name.toLowerCase())) next.push(name);
+            }
+            return next;
+        });
+    const removeCondition = (name: string) => setConditions((prev) => prev.filter((x) => x !== name));
+    const commitDraft = () => {
+        if (!conditionDraft.trim()) return;
+        addConditions([conditionDraft]);
+        setConditionDraft("");
+    };
+    const relatedConditions = CONDITION_PRESETS.filter((p) => !hasCondition(p));
+    const conditionInputRef = useRef<HTMLInputElement>(null);
 
     const toggleInterventionType = (v: string) =>
         setInterventionTypes((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]));
@@ -179,12 +318,16 @@ export function TrialSearchStartForm({
     const handleMinAgeChange = (value: number) => setMinAge(Math.min(value, maxAge));
     const handleMaxAgeChange = (value: number) => setMaxAge(Math.max(value, minAge));
 
+    const parsedLocation = parseLocation(location);
+    const locationHint = describeLocation(parsedLocation);
+    // A typed-but-not-yet-added condition still counts.
+    const allConditions = conditionDraft.trim() && !hasCondition(conditionDraft) ? [...conditions, conditionDraft.trim()] : conditions;
     const criteria: TrialSearchCriteria = {
-        conditions: conditions ? conditions.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
-        city: city || undefined,
-        zipcode: zipcode || undefined,
-        state: state || undefined,
-        pref_distance: radius ? Number(radius) : undefined,
+        conditions: allConditions.length ? allConditions : undefined,
+        city: parsedLocation.city,
+        zipcode: parsedLocation.zipcode,
+        state: parsedLocation.state,
+        pref_distance: radius && location.trim() ? Number(radius) : undefined,
         sex,
         age: ageMode === "exact" && exactAge ? Number(exactAge) : undefined,
         min_age: ageMode === "range" && (minAge > AGE_MIN || maxAge < AGE_MAX) ? minAge : undefined,
@@ -193,12 +336,38 @@ export function TrialSearchStartForm({
         intervention_types: interventionTypes.length ? interventionTypes : undefined,
     };
 
-    // Only a condition is required for a new search; location is optional
-    // (the API then searches nationwide). Refining has no required fields.
-    const canSubmit = mode === "refine" || conditionList.length > 0;
+    // Refining: which fields differ from the search being edited.
+    const norm = (v: string[] | undefined) => (v ?? []).map((x) => x.toLowerCase()).sort().join("|");
+    const ageKey = (x: TrialSearchCriteria) => (x.age !== undefined ? `=${x.age}` : x.min_age !== undefined || x.max_age !== undefined ? `${x.min_age ?? AGE_MIN}-${x.max_age ?? AGE_MAX}` : "");
+    const changed = mode === "refine" ? {
+        conditions: norm(criteria.conditions) !== norm(c.conditions),
+        location: formatLocation(criteria).toLowerCase() !== formatLocation(c).toLowerCase(),
+        radius: (criteria.pref_distance ?? "") !== (c.pref_distance ?? ""),
+        sex: (criteria.sex ?? "all") !== (c.sex ?? "all"),
+        age: ageKey(criteria) !== ageKey(c),
+        recruiting: recruiting !== (c.recruitingStatus === "recruiting" ? "recruiting" : "all"),
+        interventions: norm(criteria.intervention_types) !== norm(c.intervention_types),
+    } : undefined;
+    const changeCount = changed ? Object.values(changed).filter(Boolean).length : 0;
+
+    // A new search needs a condition; location is optional (the API then
+    // searches nationwide). Refining needs something to have changed.
+    const canSubmit = mode === "refine" ? changeCount > 0 : allConditions.length > 0;
     const requiredMark = mode === "new" ? (
         <span aria-hidden="true" className="ml-0.5 text-blue-600 dark:text-blue-400">*</span>
     ) : null;
+
+    // "Alzheimer's disease · Boston, MA · +2 filters": what Find trials will search for.
+    const extraFilters =
+        (criteria.sex && criteria.sex !== "all" ? 1 : 0) +
+        (criteria.age !== undefined || criteria.min_age !== undefined ? 1 : 0) +
+        (recruiting === "recruiting" ? 1 : 0) +
+        (interventionTypes.length ? 1 : 0);
+    const searchSummary = [
+        allConditions.join(", "),
+        formatLocation(criteria) && `${formatLocation(criteria)}${criteria.pref_distance ? ` (${criteria.pref_distance} mi)` : ""}`,
+        extraFilters && `+${extraFilters} ${extraFilters === 1 ? "filter" : "filters"}`,
+    ].filter(Boolean).join(" · ");
 
     const handleSubmit = () => {
         if (!canSubmit) return;
@@ -271,21 +440,9 @@ export function TrialSearchStartForm({
     };
 
     return (
-        // `h-full` here needs a parent with a *definite* height to resolve
-        // against — true for the "refine" (edit-filters) usage, where this
-        // component is a direct child of TrialPanelShell's own `absolute
-        // inset-0` scroll container, but NOT for the "new search" (idle)
-        // usage in TrialPanel.tsx, which wraps this in a plain
-        // opacity/pointer-events div with no height of its own. When that
-        // chain breaks, `h-full`/`flex-1` below collapse to content size
-        // instead of the available box, so the CTA footer stops being
-        // pinned and just scrolls away with the rest of the form instead
-        // (only visible once the content is tall enough to need to
-        // scroll at all — e.g. refine mode, with the criteria chips row
-        // above eating extra vertical space). Fixed at the source in
-        // TrialPanel.tsx by giving that wrapper `h-full` too, but this
-        // component intentionally doesn't assume that — if you add a new
-        // call site, make sure its immediate parent has a definite height.
+        // `h-full` needs a parent with a *definite* height (TrialPanel.tsx
+        // gives both call sites an `h-full` wrapper); otherwise the CTA
+        // footer stops being pinned and scrolls away with the form.
         <div ref={rootRef} onFocus={handleFocus} onBlur={handleBlur} onKeyDown={handleKeyDown} className="relative h-full flex flex-col">
             <div className="relative flex-1 min-h-0">
                 <div ref={scrollRef} className="absolute inset-y-0 -inset-x-2 overflow-y-auto bar-scroll px-2 pt-2" style={{ paddingBottom: "calc(var(--dock-h, 0px) + 0.5rem)" }}>
@@ -294,73 +451,88 @@ export function TrialSearchStartForm({
                 <div className="@container flex flex-col gap-5 pb-2">
 
             <div>
-                <label className={LABEL_CLS}><span>Condition(s){requiredMark}</span></label>
-                <div className="rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 focus-within:border-blue-400 dark:focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:focus-within:ring-blue-500/30 transition-all">
-                    <input
-                        type="text"
-                        value={conditions}
-                        onChange={(e) => setConditions(e.target.value)}
-                        placeholder="e.g. Alzheimer's disease"
-                        enterKeyHint="next"
-                        className="w-full bg-transparent px-4 pt-2 pb-1.5 text-base pointer-fine:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
-                    />
-                    <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-                        {CONDITION_PRESETS.map((preset) => {
-                            const on = hasCondition(preset);
-                            return (
-                                <button
-                                    key={preset}
-                                    type="button"
-                                    aria-pressed={on}
-                                    onClick={() => toggleConditionPreset(preset)}
-                                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium border transition-colors ${on
-                                        ? "border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300"
-                                        : "border-blue-200 dark:border-blue-500/30 text-slate-600 dark:text-slate-300 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
-                                        }`}
-                                >
-                                    {on ? "✓ " : "+ "}{preset}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 @[38rem]:grid-cols-2 gap-x-3 gap-y-5">
-            <div>
-                <label className={LABEL_CLS}>Sex</label>
-                <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Sex">
-                    {SEX_OPTIONS.map((opt) => {
-                        const checked = sex === opt.value;
-                        return (
-                            <label
-                                key={opt.value}
-                                className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-[15px] transition-all cursor-pointer ${checked
-                                    ? "border border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300 shadow-sm shadow-blue-500/10"
-                                    : "border border-transparent bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
-                                    }`}
+                <Label htmlFor={fieldId("condition")} changed={changed?.conditions}>Condition(s){requiredMark}</Label>
+                {/* In the search: solid chips with ×. Typing adds one per Enter or comma. */}
+                <div
+                    onClick={() => conditionInputRef.current?.focus()}
+                    className="flex min-h-[42px] cursor-text flex-wrap items-center gap-1.5 rounded-xl border border-transparent bg-blue-50 dark:bg-blue-500/15 px-1.5 py-1 focus-within:border-blue-400 dark:focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:focus-within:ring-blue-500/30 transition-all"
+                >
+                    {conditions.map((name) => (
+                        <span key={name} className="inline-flex items-center gap-1 rounded-full bg-blue-600 py-1 pl-3 pr-1 text-sm font-medium text-white">
+                            {name}
+                            <button
+                                type="button"
+                                aria-label={`Remove ${name}`}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeCondition(name);
+                                }}
+                                className="rounded-full p-0.5 hover:bg-white/20"
                             >
-                                <input
-                                    type="checkbox"
-                                    role="radio"
-                                    aria-checked={checked}
-                                    checked={checked}
-                                    onChange={() => setSex(opt.value)}
-                                    className="shrink-0 w-4 h-4 rounded accent-blue-600"
-                                />
-                                {opt.label}
-                            </label>
-                        );
-                    })}
+                                <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+                            </button>
+                        </span>
+                    ))}
+                    <input
+                        ref={conditionInputRef}
+                        id={fieldId("condition")}
+                        type="text"
+                        value={conditionDraft}
+                        onChange={(e) => {
+                            const parts = e.target.value.split(",");
+                            if (parts.length > 1) {
+                                addConditions(parts.slice(0, -1));
+                                setConditionDraft(parts[parts.length - 1].trimStart());
+                            } else setConditionDraft(e.target.value);
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" && conditionDraft.trim() && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                commitDraft();
+                            } else if (e.key === "Backspace" && !conditionDraft && conditions.length) {
+                                removeCondition(conditions[conditions.length - 1]);
+                            }
+                        }}
+                        onBlur={commitDraft}
+                        placeholder={conditions.length ? "Add another…" : "e.g. Alzheimer's disease"}
+                        enterKeyHint="next"
+                        className="min-w-[10rem] flex-1 bg-transparent px-2 py-1 text-base pointer-fine:text-[15px] text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                    />
                 </div>
+                {relatedConditions.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="mr-0.5 text-[13px] text-slate-500 dark:text-slate-400">Related:</span>
+                        {relatedConditions.map((name) => (
+                            <button
+                                key={name}
+                                type="button"
+                                onClick={() => addConditions([name])}
+                                className="rounded-full border border-dashed border-slate-300 dark:border-slate-600 px-2.5 py-1 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:border-blue-500 dark:hover:text-blue-400 transition-colors"
+                            >
+                                + {name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            <Group title="About the patient">
+            <div className="grid grid-cols-1 @[38rem]:grid-cols-2 gap-x-3 gap-y-4">
+            <div>
+                <Label id={fieldId("sex")} changed={changed?.sex}>Sex</Label>
+                <Segmented labelledBy={fieldId("sex")} value={sex} options={SEX_OPTIONS} onChange={setSex} />
             </div>
 
             <div>
-                <div className={LABEL_ROW_CLS}>
-                    <label className={LABEL_TEXT_CLS}>Age</label>
+                <Label
+                    htmlFor={ageMode === "exact" ? fieldId("age") : undefined}
+                    changed={changed?.age}
+                    aside={
                     <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-[11px] font-semibold">
                         <button
                             type="button"
+                            aria-pressed={ageMode === "exact"}
                             onClick={() => setAgeMode("exact")}
                             className={`px-2.5 py-1 transition-colors ${ageMode === "exact"
                                 ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
@@ -371,6 +543,7 @@ export function TrialSearchStartForm({
                         </button>
                         <button
                             type="button"
+                            aria-pressed={ageMode === "range"}
                             onClick={() => setAgeMode("range")}
                             className={`px-2.5 py-1 transition-colors border-l border-slate-200 dark:border-slate-700 ${ageMode === "range"
                                 ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400"
@@ -380,10 +553,14 @@ export function TrialSearchStartForm({
                             Range
                         </button>
                     </div>
-                </div>
+                    }
+                >
+                    Age
+                </Label>
 
                 {ageMode === "exact" ? (
                     <input
+                        id={fieldId("age")}
                         type="number"
                         inputMode="numeric"
                         enterKeyHint="next"
@@ -430,50 +607,32 @@ export function TrialSearchStartForm({
                 )}
             </div>
             </div>
+            </Group>
 
-            <div className="grid grid-cols-2 @[42rem]:grid-cols-4 gap-x-3 gap-y-5">
+            <Group title="Location">
+            <div className="grid grid-cols-[minmax(0,1fr)_9.5rem] gap-3">
                 <div>
-                    <label className={LABEL_CLS}>State</label>
-                    <Select value={state} onChange={(e) => setState(e.target.value)}>
-                        <option value="">Any state</option>
-                        {state && !stateEntry && <option value={state}>{state}</option>}
-                        {US_STATES.map((s) => (
-                            <option key={s.code} value={s.code}>{s.name}</option>
-                        ))}
-                    </Select>
-                </div>
-                <div>
-                    <label className={LABEL_CLS}>City</label>
+                    <Label htmlFor={fieldId("location")} changed={changed?.location}>City, state or ZIP</Label>
                     <input
+                        id={fieldId("location")}
                         type="text"
-                        list={cityListId}
-                        enterKeyHint="next"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder={stateEntry ? "Pick or type" : "e.g. San Diego"}
-                        className={FIELD_CLS}
+                        list={fieldId("cities")}
+                        autoComplete="postal-code"
+                        enterKeyHint="done"
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        placeholder="e.g. Boston, MA or 92130"
+                        // Suggestions only: hide the datalist's dropdown arrow so it doesn't read as a select.
+                        className={`${FIELD_CLS} [&::-webkit-calendar-picker-indicator]:hidden`}
                     />
-                    <datalist id={cityListId}>
-                        {stateEntry?.cities.map((name) => <option key={name} value={name} />)}
+                    <datalist id={fieldId("cities")}>
+                        {CITY_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
                     </datalist>
                 </div>
                 <div>
-                    <label className={LABEL_CLS}>ZIP code</label>
-                    <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="postal-code"
-                        enterKeyHint="done"
-                        value={zipcode}
-                        onChange={(e) => setZipcode(e.target.value.replace(/\D/g, "").slice(0, 5))}
-                        placeholder="e.g. 92130"
-                        className={FIELD_CLS}
-                    />
-                </div>
-                <div>
-                    <label className={LABEL_CLS}>Radius</label>
-                    <Select value={radius} onChange={(e) => setRadius(e.target.value)}>
-                        <option value="">Any distance</option>
+                    <Label htmlFor={fieldId("radius")} changed={changed?.radius}>Within</Label>
+                    <Select id={fieldId("radius")} value={radius} onChange={(e) => setRadius(e.target.value)} disabled={!location.trim()} className="disabled:opacity-50 disabled:cursor-not-allowed">
+                        <option value="">Any</option>
                         {radius && !RADIUS_OPTIONS.some((r) => String(r) === radius) && (
                             <option value={radius}>{radius} mi</option>
                         )}
@@ -482,50 +641,20 @@ export function TrialSearchStartForm({
                         ))}
                     </Select>
                 </div>
+                {locationHint && <p className="col-span-2 -mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">{locationHint}</p>}
             </div>
+            </Group>
 
-            <div className="grid grid-cols-1 @[40rem]:grid-cols-2 gap-x-3 gap-y-5">
-                <div>
-                    <label className={LABEL_CLS}>Recruitment status</label>
-                    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Recruitment status">
-                        {RECRUITING_OPTIONS.map((opt) => {
-                            const checked = recruiting === opt.value;
-                            return (
-                                <label
-                                    key={opt.value}
-                                    className={`flex items-center gap-2 w-full rounded-xl px-3 py-2 text-[15px] transition-all cursor-pointer ${checked
-                                        ? "border border-blue-400 dark:border-blue-500 bg-blue-100 dark:bg-blue-500/30 text-blue-700 dark:text-blue-300 shadow-sm shadow-blue-500/10"
-                                        : "border border-transparent bg-blue-50 dark:bg-blue-500/15 text-slate-800 dark:text-slate-100 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400"
-                                        }`}
-                                >
-                                    <input
-                                        type="checkbox"
-                                        role="radio"
-                                        aria-checked={checked}
-                                        checked={checked}
-                                        onChange={() => setRecruiting(opt.value)}
-                                        className="shrink-0 w-4 h-4 rounded accent-blue-600"
-                                    />
-                                    {opt.label}
-                                </label>
-                            );
-                        })}
-                    </div>
-                </div>
-                <div>
-                    <label className={LABEL_CLS}>Sort</label>
-                    <Select
-                        value={sort}
-                        onChange={(e) => setSort(e.target.value as TrialSearchSort)}
-                    >
-                        <option value="relevance">Relevance</option>
-                        <option value="distance">Distance</option>
-                    </Select>
+            <Group title="Trial">
+            <div>
+                <Label id={fieldId("recruiting")} changed={changed?.recruiting}>Recruitment status</Label>
+                <div className="@[34rem]:max-w-sm">
+                    <Segmented labelledBy={fieldId("recruiting")} value={recruiting} options={RECRUITING_OPTIONS} onChange={setRecruiting} />
                 </div>
             </div>
 
             <div>
-                <label className={LABEL_CLS}>Intervention type</label>
+                <Label changed={changed?.interventions}>Intervention type</Label>
                 <div className="grid grid-cols-2 @[34rem]:grid-cols-3 gap-x-3 gap-y-2">
                     {INTERVENTION_TYPE_OPTIONS.map((opt) => {
                         const checked = interventionTypes.includes(opt.value);
@@ -549,6 +678,7 @@ export function TrialSearchStartForm({
                     })}
                 </div>
             </div>
+            </Group>
             </div>
                 </div>
                 {/* Same edge rule as the trial list and details: a full-width hairline once
@@ -559,60 +689,41 @@ export function TrialSearchStartForm({
                 <BarScrollIndicator target={scrollRef} className="-right-5! xl:-right-7!" />
             </div>
 
-            {/* Big CTA — sends the full filter content to Chat (as one natural-
-          language message) to create/advance the session, rather than
-          calling the trial-search API directly (spec: structured Panel
-          actions normally bypass the LLM, but this entry point is
-          explicitly routed through Chat per the "shortest path" design).
-          Pinned to the bottom of the panel in a frosted dock the filter
-          fields scroll under, so it's always reachable without scrolling.
-          Cancelling back out of refine mode is handled above the filter
-          list instead (same spot/style as the "Edit filters" link that
-          opened it — see TrialPanel.tsx's CriteriaRow), so this bar only
-          ever needs the one submit action. */}
+            {/* The action bar is the Chat composer's twin — same 56px pill,
+                material and bottom inset, so in the dual layout it lines up
+                with the composer across the gap. The left side says what will
+                happen (the search so far / how many changes); the action sits
+                where the composer's Send is. Pinned in a frosted dock the
+                fields scroll under, so it's always reachable. */}
             <div className="typing:hidden">
             <GlassDock insetClass={PANEL_BLEED_INSET_X}>
-            <div className={`${PANEL_PADDING_X} pt-5 pb-6 flex items-stretch gap-2`}>
-                {/* Same look as the home-page Match modal's CTA (shimmering gradient
-                    border, white fill, gradient label), sized to the Chat composer
-                    (56px tall, 26px radius). The radius goes inline on the
-                    shimmer-border-btn div itself (the class hardcodes 12px), and the
-                    inner button uses 24px so its corners stay concentric inside the
-                    2px border. */}
-                <div
-                    className={`shimmer-border-btn flex-1 h-14 shadow-lg shadow-blue-500/25 transition-transform ${canSubmit ? "hover:scale-[1.02] active:scale-[0.98]" : "opacity-40 shadow-none"}`}
-                    style={{ borderRadius: "26px" }}
-                >
-                    <button
-                        onClick={handleSubmit}
-                        disabled={!canSubmit}
-                        className="w-full h-full flex items-center justify-center gap-2 text-sm font-bold bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-slate-900"
-                        style={{ borderRadius: "24px" }}
-                    >
+            <div className={`${PANEL_PADDING_X} ${DOCK_PADDING_Y}`}>
+            <div className={`${ASK_ROW_CLASS} flex items-end gap-2`}>
+                {/* Mobile, new search: the way to Chat, where the Trials ask bar has it. (Not while
+                    refining: that's a short detour with its own way out.) */}
+                {mode === "new" && <DockChatButton />}
+                <div className={ACTION_BAR_CLS}>
+                    <p aria-live="polite" className={`min-w-0 flex-1 truncate text-base pointer-fine:text-[15px] ${canSubmit ? "text-slate-700 dark:text-slate-200" : "text-slate-400 dark:text-slate-500"}`}>
                         {mode === "refine" ? (
-                            <>
-                                <Search className="w-4 h-4 text-blue-600" strokeWidth={2} />
-                                <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
-                                    Apply Filters
+                            changeCount > 0 ? (
+                                <span className="inline-flex items-center gap-2">
+                                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+                                    {changeCount} {changeCount === 1 ? "change" : "changes"}
                                 </span>
-                            </>
-                        ) : (
-                            <>
-                                <svg className="w-4 h-4 text-blue-600 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                                </svg>
-                                <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">
-                                    Find Matching Trials
-                                </span>
-                                <svg className="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                                </svg>
-                            </>
-                        )}
+                            ) : "No changes yet"
+                        ) : canSubmit ? searchSummary : "Add a condition to search"}
+                    </p>
+                    {mode === "refine" && onCancel && (
+                        <button type="button" onClick={onCancel} className={BAR_GHOST_CLS}>
+                            Cancel
+                        </button>
+                    )}
+                    <button type="button" onClick={handleSubmit} disabled={!canSubmit} className={BAR_PRIMARY_CLS}>
+                        {mode === "refine" ? "Apply" : "Find trials"}
+                        {mode === "new" && <ArrowRight aria-hidden className="h-4 w-4" strokeWidth={2.25} />}
                     </button>
                 </div>
-                {/* Mobile: the way to Chat from here, sharing the CTA's row instead of floating over it. */}
-                <DockChatButton />
+            </div>
             </div>
             </GlassDock>
             </div>

@@ -33,7 +33,9 @@ import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { GetTrialsToolUI, WebSearchToolUI, KnowledgeBaseToolUI, ThinkingAccordion, ThinkingDots, ThreadThinkingIndicator } from "@/components/assistant-ui/tool-ui";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { ThinkingRing } from "@/components/ui/ThinkingRing";
 import { DockTrialsButton } from "@/components/MobileDock";
+import { DOCK_PADDING_Y } from "@/components/assistant-ui/TrialPanelShell";
 import {
   GlassDock,
   ASK_CANCEL_CLASS,
@@ -45,6 +47,7 @@ import {
   ASK_TRANSCRIPT_CLASS,
   AskMicIcon,
   AskScopeChips,
+  VoiceWaveform,
   AskSendIcon,
   AskStopIcon,
   VoiceInputError,
@@ -221,7 +224,7 @@ export const Thread: FC<{
       </div>
 
       <GlassDock>
-        <div className={`${CHAT_PADDING_X} pb-6 pt-5`}>
+        <div className={`${CHAT_PADDING_X} ${DOCK_PADDING_Y}`}>
           {/* Mobile: the Trials button rides beside the composer (see MobileDock.tsx), so switching costs no height. */}
           {/* Same width as the message column, so the composer lines up with the conversation. */}
           <div className={`mx-auto w-full ${CONTENT_MAX_WIDTH} flex items-end gap-2`}>
@@ -411,12 +414,13 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
 
   // Sending a message while trials are pinned (blue "Re:" pills) scopes
   // the question to them just as much as a preset "Ask TrialChat" send
-  // does — so they should get the same green "being asked" pulse (and the
+  // does — so they should get the same "being asked" outline (and the
   // rest of the panel should dim/lock for the run) even though this send
   // went through the composer, not the dropdown. `ComposerPrimitive.Root`
   // composes this `onSubmit` with its own internal submit handler (fires
   // first, see ComposerRoot.js), so this runs on both Enter-to-send and
   // clicking the Send button, right before the actual send() call.
+  const running = useAuiState((s) => s.thread.isRunning);
   const markScopedTrialsAsked = () => {
     scopedTrials.forEach((t) => t.id && markTrialAsked(t.id));
   };
@@ -427,6 +431,7 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
       // Same pill as the Trial details ask box: 56px tall for one line
       // (grows with multi-line input), 20px text inset.
       className={ASK_PILL_CLASS}>
+      <ThinkingRing active={running} />
       <AskScopeChips
         scope={scopedTrials.map((trial) => ({
           key: trial.id ?? trial.title ?? "",
@@ -439,11 +444,16 @@ const Composer: FC<{ placeholder: string }> = ({ placeholder }) => {
       </AuiIf>
       <VoiceInputError accept={() => !standaloneOwnsVoice()} />
       <div className="flex items-end gap-1.5">
-        <ComposerPrimitive.Input
-          placeholder={scopedTrials.length > 0 ? "Ask about this trial…" : placeholder}
-          rows={1}
-          className={ASK_TEXTAREA_CLASS}
-        />
+        <div className="relative flex flex-1 min-w-0">
+          <ComposerPrimitive.Input
+            placeholder={scopedTrials.length > 0 ? "Ask about this trial…" : placeholder}
+            rows={1}
+            className={ASK_TEXTAREA_CLASS}
+          />
+          <AuiIf condition={(s) => s.composer.dictation != null}>
+            <VoiceWaveform />
+          </AuiIf>
+        </div>
         {/* Native assistant-ui dictation — enabled whenever the runtime has a
             DictationAdapter configured (see lib/voiceDictationAdapters.ts).
             Mic swaps to a pulsing stop button while a session is active. */}

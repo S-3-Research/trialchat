@@ -17,7 +17,6 @@ const aui = {
 vi.mock("@assistant-ui/react", () => ({ useAui: () => aui, useAuiState: () => undefined }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("@/contexts/VoiceInputModeContext", () => ({ useVoiceInputMode: () => ({ mode: "whisper", setMode: vi.fn() }) }));
 vi.mock("@/lib/agentClient", () => ({ createAgentClient: () => ({ threads: { get: mocks.getThread, update: mocks.updateThread } }) }));
 vi.mock("@/lib/guestId", () => ({ getOrCreateGuestUserId: () => "visitor" }));
 let root: ReactTestRenderer | undefined;
