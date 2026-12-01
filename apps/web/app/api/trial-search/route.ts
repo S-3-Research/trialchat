@@ -189,7 +189,9 @@ export async function POST(request: NextRequest) {
   ) {
     requestBody.overall_status = criteria.recruitingStatus;
   }
-  requestBody.top_n = criteria.top_n ?? pageSize;
+  // The API returns 5 per page unless `item_per_page` is set; `top_n` is
+  // now the overall count, not the page size.
+  requestBody.item_per_page = pageSize;
   delete requestBody.recruitingStatus;
 
   try {

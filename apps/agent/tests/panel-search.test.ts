@@ -22,12 +22,12 @@ describe("panel_search (LLM-free) nodes", () => {
 
     const { messages: [call] } = await panelSearchCallNode({} as AgentStateType, config);
     const toolCall = (call as AIMessage).tool_calls![0];
-    expect(toolCall).toMatchObject({ name: "trial_search", args: { conditions: ["Alzheimer's disease"], zipcode: "02115", overall_status: "recruiting", top_n: 10, page: 1 } });
+    expect(toolCall).toMatchObject({ name: "trial_search", args: { conditions: ["Alzheimer's disease"], zipcode: "02115", overall_status: "recruiting", item_per_page: 10, page: 1 } });
 
     const state = { messages: [new HumanMessage("Find trials"), call] } as unknown as AgentStateType;
     const { messages: [tool, reply] } = await panelSearchRunNode(state);
     const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toMatchObject({ zipcode: "02115", top_n: 10 });
+    expect(JSON.parse(String(init.body))).toMatchObject({ zipcode: "02115", item_per_page: 10 });
     expect(tool).toBeInstanceOf(ToolMessage);
     expect((tool as ToolMessage).tool_call_id).toBe(toolCall.id);
     expect((tool as ToolMessage).artifact).toMatchObject({ success: true, total: 12, trials: [{ id: "NCT1" }] });

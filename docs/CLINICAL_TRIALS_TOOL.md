@@ -112,7 +112,11 @@ CLINICAL_TRIALS_API_KEY=your_api_key_here
       },
       "top_n": {
         "type": "integer",
-        "description": "Number of top clinical trials to return based on the matching criteria."
+        "description": "Number of clinical trials to show overall."
+      },
+      "item_per_page": {
+        "type": "integer",
+        "description": "Number of clinical trials to show on each page (API default: 5)."
       },
       "intervention_types": {
         "type": "array",
@@ -352,5 +356,6 @@ const trials = await get_trials({
 - All parameters are optional
 - The API uses intelligent defaults if parameters are not provided
 - Location can be specified via city/state OR zipcode OR lat/lon
-- `top_n` limits the number of results returned (recommended: 5-20)
-- Results are ranked by relevance when `top_n` is specified
+- `item_per_page` sets the page size; the API itself defaults to 5 per page regardless of `top_n`, so the agent tool defaults it to 10
+- `top_n` is the overall number of trials to show and does not change the page size
+- Results are ranked by relevance

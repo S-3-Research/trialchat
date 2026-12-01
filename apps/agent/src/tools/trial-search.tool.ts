@@ -11,6 +11,8 @@ import type { AgentTool } from "./registry.js";
 const TRIALS_API_URL =
   "https://ltqkud1tu1.execute-api.us-west-2.amazonaws.com/Prod/get_trials";
 
+const DEFAULT_ITEMS_PER_PAGE = 10;
+
 const INTERVENTION_TYPES = [
   "drug",
   "device",
@@ -118,7 +120,14 @@ export const trialSearchSchema = z.object({
     .int()
     .optional()
     .describe(
-      "Number of top clinical trials to return based on the matching criteria, recommended 5-10."
+      "Number of clinical trials to show overall, based on the matching criteria."
+    ),
+  item_per_page: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "Number of clinical trials to show on each page. Defaults to 10; usually omit."
     ),
   intervention_types: z
     .array(z.enum(INTERVENTION_TYPES))
@@ -288,7 +297,12 @@ export async function searchTrials(args: TrialSearchArgs) {
     };
   }
 
-  const requestBody: Record<string, unknown> = { ...args, page: args.page ?? 1 };
+  // The API defaults to 5 per page; keep the chat path in line with the Trial Panel's 10.
+  const requestBody: Record<string, unknown> = {
+    ...args,
+    item_per_page: args.item_per_page ?? DEFAULT_ITEMS_PER_PAGE,
+    page: args.page ?? 1,
+  };
 
   try {
     const response = await fetch(TRIALS_API_URL, {

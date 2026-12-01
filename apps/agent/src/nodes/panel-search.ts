@@ -45,7 +45,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function parsePanelSearchArgs(config: LangGraphRunnableConfig): TrialSearchArgs | undefined {
   const parsed = trialSearchSchema.safeParse(config.configurable?.search_args);
   if (!parsed.success || !parsed.data.conditions?.length) return undefined;
-  return { ...parsed.data, top_n: PANEL_PAGE_SIZE, page: 1 };
+  return { ...parsed.data, item_per_page: PANEL_PAGE_SIZE, page: 1 };
 }
 
 export async function panelSearchCallNode(_state: AgentStateType, config: LangGraphRunnableConfig) {
