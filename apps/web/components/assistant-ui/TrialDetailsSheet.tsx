@@ -5,6 +5,7 @@ import {
   ChevronRight, Loader2, ArrowRight, MessageSquareText,
 } from "lucide-react";
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
+import { buildTrackedUrl } from "@/lib/trackLink";
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { ScrollRow } from "@/components/ui/ScrollRow";
@@ -37,7 +38,7 @@ function siteAddress(l: TrialLocation): string {
   return [formatPlace(l), l.zipcode].filter(Boolean).join(" ");
 }
 
-/** The ClinicalTrials.gov record link (the API wraps it in a /r?to= redirect). */
+/** The ClinicalTrials.gov record link (may already be wrapped in a /r?to= redirect upstream). */
 function registryLink(t: Trial): string | undefined {
   return t.links?.find((l) => /clinicaltrials\.gov/i.test(decodeURIComponent(l))) ?? t.links?.[0];
 }
@@ -361,7 +362,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
                         <div className="flex-1 min-w-0">
                           {l.facility_name &&
                             (looksLikeUrl(l.facility_name) ? (
-                              <a href={l.facility_name} target="_blank" rel="noreferrer" className="font-medium text-blue-600 dark:text-blue-400 hover:underline break-all">
+                              <a href={buildTrackedUrl(l.facility_name, { cta: "trial-site-website", trial_id: t.id })} target="_blank" rel="noreferrer" className="font-medium text-blue-600 dark:text-blue-400 hover:underline break-all">
                                 {l.facility_name.replace(/^https?:\/\/(www\.)?/i, "")}
                               </a>
                             ) : (
@@ -375,7 +376,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
                             {l.distance_miles != null && <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{l.distance_miles} mi</span>}
                             {l.distance_miles != null && l.map_link && <span className="text-slate-400"> · </span>}
                             {l.map_link && (
-                              <a href={l.map_link} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
+                              <a href={buildTrackedUrl(l.map_link, { cta: "trial-site-map", trial_id: t.id })} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
                                 Map
                               </a>
                             )}
@@ -461,13 +462,13 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
                 <Section className={`order-5 ${DIVIDED}`} title="Links">
                   <div className="flex flex-col gap-2">
                     {registry && (
-                      <a href={registry} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline">
+                      <a href={buildTrackedUrl(registry, { cta: "trial-registry-link", trial_id: t.id })} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline">
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                         View on ClinicalTrials.gov
                       </a>
                     )}
                     {otherLinks.map((href) => (
-                      <a key={href} href={href} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-blue-600 dark:text-blue-400 hover:underline break-all">
+                      <a key={href} href={buildTrackedUrl(href, { cta: "trial-official-link", trial_id: t.id })} target="_blank" rel="noreferrer" className="inline-flex items-start gap-1.5 text-blue-600 dark:text-blue-400 hover:underline break-all">
                         <ExternalLink className="w-3.5 h-3.5 mt-1 shrink-0" strokeWidth={2} />
                         {decodeURIComponent(href.replace(/^.*[?&]to=/, "")).replace(/^https?:\/\/(www\.)?/i, "")}
                       </a>

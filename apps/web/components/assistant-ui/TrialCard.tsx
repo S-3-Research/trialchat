@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X as XIcon, Check, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
 import type { Trial } from "@/lib/types/trialSearch";
+import { buildTrackedUrl } from "@/lib/trackLink";
 import { BookmarkButton, saveToggleClass } from "@/components/bookmarks/BookmarkButton";
 import { ThinkingRing } from "@/components/ui/ThinkingRing";
 import type { AgentRoute } from "@/lib/agentRoute";
@@ -374,7 +375,7 @@ export function TrialCard({
                         {trial.links.map((href) => (
                           <a
                             key={href}
-                            href={href}
+                            href={buildTrackedUrl(href, { cta: "trial-card-link", trial_id: trial.id })}
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}

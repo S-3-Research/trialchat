@@ -8,6 +8,7 @@ import {
 import remarkGfm from "remark-gfm";
 import { Maximize2, MoveHorizontal } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { buildTrackedUrl } from "@/lib/trackLink";
 import { useChatWiden } from "@/components/assistant-ui/chatLayoutContext";
 
 /**
@@ -270,7 +271,7 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  a: ({ className, ...props }) => (
+  a: ({ className, href, ...props }) => (
     <a
       className={cx(
         "font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300",
@@ -279,6 +280,7 @@ const defaultComponents = memoizeMarkdownComponents({
       target="_blank"
       rel="noreferrer"
       {...props}
+      href={href ? buildTrackedUrl(href, { cta: "chat-markdown-link" }) : href}
     />
   ),
   ul: ({ className, ...props }) => (
