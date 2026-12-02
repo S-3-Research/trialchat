@@ -637,6 +637,42 @@ body {
 }
 
 /*
+ * "Explain with TrialChat" (components/assistant-ui/SelectionExplain.tsx):
+ * grows out of the selection (transform-origin is set inline to the arrow).
+ * Exit is instant. Regions that support it tint their selection in brand
+ * blue, the quiet hint that selecting text there does something.
+ */
+@keyframes explain-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.animate-explain-in {
+  animation: explain-in 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-explain-in {
+    animation-name: fade-in-only;
+  }
+}
+
+@keyframes fade-in-only {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+[data-explain-scope] ::selection,
+[data-explain-scope]::selection {
+  background-color: rgb(37 99 235 / 0.2);
+}
+
+.dark [data-explain-scope] ::selection,
+.dark [data-explain-scope]::selection {
+  background-color: rgb(96 165 250 / 0.32);
+}
+
+/*
  * Dual-thumb age range slider (TrialSearchModal.tsx) — two native
  * <input type="range"> elements stacked on the same track. Each input's
  * own track/fill is made fully transparent (drawn manually via a

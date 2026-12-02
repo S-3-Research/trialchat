@@ -1,4 +1,5 @@
 import TestModeSync from "@/components/TestModeSync";
+import { SelectionExplain } from "@/components/assistant-ui/SelectionExplain";
 
 export default function TrialChatLayout({
   children,
@@ -8,6 +9,7 @@ export default function TrialChatLayout({
   return (
     <>
       <TestModeSync />
+      <SelectionExplain />
       {children}
     </>
   );

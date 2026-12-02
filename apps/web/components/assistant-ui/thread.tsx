@@ -9,6 +9,7 @@ import {
   ActionBarPrimitive,
   AuiIf,
   groupPartByType,
+  useAui,
   useAuiState,
 } from "@assistant-ui/react";
 import {
@@ -31,6 +32,7 @@ import type { ChatStarterPrompt } from "@/lib/types/prompts";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { MarkdownText } from "@/components/assistant-ui/markdown-text";
 import { GetTrialsToolUI, WebSearchToolUI, KnowledgeBaseToolUI, ThinkingAccordion, ThinkingDots, ThreadThinkingIndicator } from "@/components/assistant-ui/tool-ui";
+import { useExplainScope } from "@/components/assistant-ui/SelectionExplain";
 import { useTrialSearch } from "@/contexts/TrialSearchContext";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ThinkingRing } from "@/components/ui/ThinkingRing";
@@ -311,9 +313,18 @@ const UserMessage: FC = () => {
 };
 
 const AssistantMessage: FC = () => {
+  const aui = useAui();
+  const running = useAuiState((s) => s.thread.isRunning);
+  const explainRef = useExplainScope({
+    send: (text) => aui.thread.append(`Explain this: "${text}"`),
+    disabled: running,
+  });
   return (
     <MessagePrimitive.Root className="group flex justify-start">
-      <div className="max-w-[92%] w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100 text-base leading-[1.6]">
+      <div
+        ref={explainRef}
+        className="max-w-[92%] w-full min-w-0 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100 text-base leading-[1.6]"
+      >
         {/*
          * `reasoning` parts only exist when the branch node's model runs
          * on OpenAI's Responses API with `reasoning.summary` enabled (see

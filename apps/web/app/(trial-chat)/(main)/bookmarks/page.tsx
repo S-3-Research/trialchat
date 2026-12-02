@@ -160,7 +160,7 @@ export default function BookmarksPage() {
           selected={selectedIds.includes(b.trialId)} asked={busy === `ask:${b.trialId}`} locked={!!busy} onAsked={() => undefined}
           onToggleSelect={() => toggle(b.trialId)}
           onBookmarkToggle={(next) => { if (!next) remove(b); }}
-          onAsk={(question) => start(`ask:${b.trialId}`, [b.trialId], "bookmark_picked_snapshot", `${question.startsWith("Explain") ? "Eligibility" : "Summary"}: ${b.trialId}`, question)} />
+          onAsk={(question) => start(`ask:${b.trialId}`, [b.trialId], "bookmark_picked_snapshot", `${question.startsWith("Explain this") ? "Explain" : question.startsWith("Explain") ? "Eligibility" : "Summary"}: ${b.trialId}`, question)} />
       </div>)}</div>
     </>}
 

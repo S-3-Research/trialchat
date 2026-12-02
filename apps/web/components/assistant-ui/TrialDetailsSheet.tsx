@@ -16,6 +16,7 @@ import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
 import { GlassDock } from "./AskInput";
 import { useMobileDock } from "@/components/MobileDock";
 import { useChatComposerFocus } from "./chatLayoutContext";
+import { useExplainScope } from "./SelectionExplain";
 import type { AgentRoute } from "@/lib/agentRoute";
 
 const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -666,6 +667,14 @@ export function TrialDetailsSheet({
   useSwipeToDismiss(sheetRef, open, onClose, { direction: "right" });
   // The Trials ask bar floats over this sheet (see TrialsDock): no footer of our own.
   const docked = !!useMobileDock();
+  const explainRef = useExplainScope(
+    onAsk
+      ? {
+          send: (text) => onAsk(`Explain this from "${t?.title ?? t?.id ?? "this trial"}": "${text}"`, "trial_qa"),
+          disabled: askDisabled || !open,
+        }
+      : undefined,
+  );
   return (
     <div
       ref={sheetRef}
@@ -730,7 +739,7 @@ export function TrialDetailsSheet({
           </div>
 
           {/* The body scrolls under the frosted ask bar; toasts float just above it. */}
-          <div className="relative flex-1 min-h-0 flex flex-col">
+          <div ref={explainRef} className="relative flex-1 min-h-0 flex flex-col">
           <DetailsBody
             key={t.id ?? t.title}
             t={t}

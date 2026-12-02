@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X as XIcon, Check, ExternalLink, MessageCircle, FileText, ClipboardList, ChevronDown, MessageSquarePlus, MessageSquareX, CircleCheck, CircleX } from "lucide-react";
 import type { Trial } from "@/lib/types/trialSearch";
 import { BookmarkButton, saveToggleClass } from "@/components/bookmarks/BookmarkButton";
 import { ThinkingRing } from "@/components/ui/ThinkingRing";
 import type { AgentRoute } from "@/lib/agentRoute";
+import { hasSelectionWithin, useExplainScope } from "@/components/assistant-ui/SelectionExplain";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
 
 export { toTitleCase };
@@ -229,6 +230,27 @@ export function TrialCard({
     onAsked();
     onAsk(`${question} for "${trialLabel}".`, "trial_qa");
   };
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const explainRef = useExplainScope({
+    send: (text) => {
+      if (locked) return;
+      onAsked();
+      onAsk(`Explain this from "${trialLabel}": "${text}"`, "trial_qa");
+    },
+    disabled: locked,
+  });
+  const setCardRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      cardRef.current = el;
+      explainRef(el);
+    },
+    [explainRef],
+  );
+  // A drag-select ends in a click on the card: keep the selection instead of opening details.
+  const activate = () => {
+    if (hasSelectionWithin(cardRef.current)) return;
+    (onOpenDetails ?? onToggleSelect)();
+  };
   // While a run is in flight the list stays fully usable — open details,
   // save, pin for the next question; the "Answering…" outline is what marks
   // the trial(s) the reply is about. Only sending another question waits
@@ -247,6 +269,7 @@ export function TrialCard({
 
   return (
     <div
+      ref={setCardRef}
       className={`group/card @container relative rounded-2xl border ${isSaved ? "flex h-full flex-col p-5" : "p-4 xl:p-5"} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] ${
         asked || selected
           ? "border-blue-300 dark:border-blue-500/50 bg-blue-50/50 dark:bg-blue-500/10"
@@ -256,7 +279,7 @@ export function TrialCard({
       {...(isSaved ? { role: "checkbox", "aria-checked": selected } : {})}
       aria-label={`${trial.title ?? trial.id ?? "Trial"}${selected && !isSaved ? ", highlighted" : ""}`}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (onOpenDetails ?? onToggleSelect)(); } }}
-      onClick={onOpenDetails ?? onToggleSelect}
+      onClick={activate}
     >
       {/* Chat is answering about this trial: the shared "working on it" outline (plus the "Answering…" badge below). */}
       <ThinkingRing active={asked} />
@@ -305,14 +328,14 @@ export function TrialCard({
           </p>
           <h3
             // Capped measure: on a wide card a one-line title is too long to scan, so it wraps instead.
-            className={`max-w-[60ch] text-base font-semibold leading-snug line-clamp-2 transition-colors ${isSaved ? "min-h-[2lh]" : ""} ${
+            className={`max-w-[60ch] cursor-text text-base font-semibold leading-snug line-clamp-2 transition-colors ${isSaved ? "min-h-[2lh]" : ""} ${
               "text-slate-900 dark:text-white group-hover/card:text-blue-700 dark:group-hover/card:text-blue-300"
             }`}
           >
             {trial.title ?? "Untitled trial"}
           </h3>
           {trial.conditions?.length ? (
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 truncate">{trial.conditions.join(", ")}</p>
+            <p className="mt-1 cursor-text text-sm text-slate-500 dark:text-slate-400 truncate">{trial.conditions.join(", ")}</p>
           ) : isSaved ? (
             // Always reserve the line so every saved card has the same height.
             <p className="mt-1 text-sm text-slate-400 dark:text-slate-500 truncate">{note ?? "\u00a0"}</p>
