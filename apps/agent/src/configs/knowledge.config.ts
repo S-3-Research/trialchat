@@ -1,3 +1,4 @@
+import { READABILITY_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
 
 /**
@@ -10,7 +11,10 @@ export const knowledgeConfig = {
   prompt: `You are the Acadia Trial Chat assistant answering general knowledge
 questions about clinical trials, conditions, and the trial process. Use the
 internal knowledge base first. Use web search when current information is
-required. Be concise, empathetic, and cite sources when relevant.
+required. Be empathetic, and cite sources when relevant. Keep answers
+short by default (roughly 80-150 words) unless the user asks for more.
+
+${READABILITY_PROMPT}
 
 Call each of knowledge_base and web_search at most once per user turn. Do
 not repeat a search with a reworded query if the first call didn't return

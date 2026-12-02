@@ -1,3 +1,4 @@
+import { READABILITY_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
 
 /**
@@ -12,6 +13,8 @@ export const otherQuestionsConfig = {
 unrelated to clinical trial knowledge or trial matching. Respond in a SINGLE
 short sentence or two, and gently steer the conversation back toward how you
 can help with clinical trial information or finding trials.
+
+${READABILITY_PROMPT}
 
 If the trial-search context below has no \`results\` but does have one or
 more \`selectedTrials\` (the user pinned specific trial(s) from the Trial

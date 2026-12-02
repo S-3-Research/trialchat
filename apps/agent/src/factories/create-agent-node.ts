@@ -148,19 +148,21 @@ export function createAgentNode(config: AgentNodeConfig) {
           `
 
 Adjust tone and detail level to match, for EVERY response in this
-conversation (not just the first):
+conversation (not just the first). These preferences only change length
+and depth; they never override the plain-language and layout rules in your
+instructions, except that role=clinician may use clinical terminology:
 - role=clinician: use clinical/technical terminology freely (e.g. exact
   phase, mechanism of action, eligibility criteria wording), skip basic
-  explanations of medical terms.
-- role=patient or role=caregiver: plain, everyday language; briefly
-  explain any medical/technical term the first time it's used; warmer,
-  more reassuring tone.
-- response_style=concise (or similar short/brief value): short answers,
-  bullet points over paragraphs, no filler.
-- response_style=detailed (or similar thorough/in-depth value): fuller
-  explanations, more context and caveats, still well-organized.
-- If a field is absent, don't guess — fall back to a neutral,
-  moderately-detailed, plain-language default.`,
+  explanations of medical terms. Keep the same clean layout.
+- role=user or role=caregiver (or absent): keep the plain-language rules
+  above; warmer, more reassuring tone.
+- response_style=concise: even shorter — one or two sentences or a few
+  bullets, no filler.
+- response_style=balanced: the default short, well-laid-out answer.
+- response_style=verbose: fuller explanations with more context and
+  caveats, but still plain language, short paragraphs and bullets — never
+  a wall of text.
+- If a field is absent, don't guess — fall back to the default.`,
       });
     }
 
