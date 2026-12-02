@@ -22,7 +22,7 @@ import { getCheckpointer } from "./checkpointer.js";
  *                        +-> other_questions -> suggestions_agent -> END
  *
  * The answer-facing branches run on a reasoning-capable model
- * (gpt-5-mini) via OpenAI's Responses API with `reasoning.summary`
+ * (`AGENT_MODEL`, see lib/models.ts) via OpenAI's Responses API with `reasoning.summary`
  * enabled (see `factories/create-agent-node.ts`), so their AIMessage
  * carries a real `additional_kwargs.reasoning` — surfaced on the frontend
  * via assistant-ui's `MessagePrimitive.GroupedParts`, not a custom

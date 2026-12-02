@@ -4,7 +4,9 @@ import { tool as makeLangChainTool } from "@langchain/core/tools";
 import { ChatOpenAI } from "@langchain/openai";
 import type { AgentStateType } from "../state.js";
 import type { AgentTool } from "../tools/registry.js";
-import { modelParams } from "../lib/model-params.js";
+import { modelParams, reasoningEffortFor, type ReasoningEffort } from "../lib/model-params.js";
+import { AGENT_MODEL } from "../lib/models.js";
+import { activeTrialSearchForModel, recentHistory } from "../lib/history.js";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import { generateSuggestions, pushSuggestions } from "../nodes/suggestions.js";
 
@@ -32,11 +34,12 @@ export type AgentNodeConfig = {
   model?: string;
   temperature?: number;
   // OpenAI reasoning effort for reasoning models; omit to use the model's
-  // default (medium for gpt-5 family).
-  reasoningEffort?: "minimal" | "low" | "medium" | "high";
+  // default. "minimal"/"none" are mapped to whichever the model supports
+  // (see `reasoningEffortFor`).
+  reasoningEffort?: ReasoningEffort;
   // Reasoning effort for model calls made AFTER a tool result comes back
   // (i.e. summarizing results). Defaults to `reasoningEffort`.
-  followUpReasoningEffort?: "minimal" | "low" | "medium" | "high";
+  followUpReasoningEffort?: ReasoningEffort;
   prompt: string;
   tools?: AgentTool[];
   // Caps how many times a single tool name may be *invoked* (not just
@@ -49,9 +52,7 @@ export type AgentNodeConfig = {
   maxCallsByTool?: Record<string, number>;
   // When true, splice `state.activeTrialSearch` (if present) in as a
   // system-role context message ahead of the conversation history — see
-  // the doc comment on that field in state.ts. Only `api-agent.config.ts`
-  // sets this today; the knowledge/other-questions branches have no use
-  // for trial-search context and skip the extra tokens entirely.
+  // the doc comment on that field in state.ts and `activeTrialSearchDetail`.
   includeActiveTrialSearchContext?: boolean;
   // When true, splice `state.userContext` (if present/non-empty) in as a
   // system-role context message — see the doc comment on that field in
@@ -65,9 +66,17 @@ export type AgentNodeConfig = {
   // tool results are in and runs in parallel with the final model call,
   // rather than serially after it.
   inlineSuggestions?: boolean;
+  // How many recent user turns of history the model sees (see
+  // `recentHistory`). Defaults to DEFAULT_HISTORY_TURNS.
+  historyTurns?: number;
+  // How much of `activeTrialSearch` to send: "full" for the branch that
+  // answers trial-detail questions (trial_qa), "brief" (the default)
+  // elsewhere — see `activeTrialSearchForModel`.
+  activeTrialSearchDetail?: "full" | "brief";
 };
 
 const MAX_TOOL_ITERATIONS = 4;
+const DEFAULT_HISTORY_TURNS = 8;
 
 export function createAgentNode(config: AgentNodeConfig) {
   const agentTools = config.tools ?? [];
@@ -79,11 +88,12 @@ export function createAgentNode(config: AgentNodeConfig) {
   // `reasoning`/`useResponsesApi` are silently ignored for non-reasoning
   // models, so this only takes effect when `config.model` is a reasoning
   // model (e.g. gpt-5-mini) — see configs/*.config.ts.
-  const makeModel = (effort?: AgentNodeConfig["reasoningEffort"]) =>
+  const modelName = config.model ?? AGENT_MODEL;
+  const makeModel = (effort?: ReasoningEffort) =>
     new ChatOpenAI({
-      ...modelParams(config.model ?? "gpt-5-mini", config.temperature ?? 0.3),
+      ...modelParams(modelName, config.temperature ?? 0.3),
       useResponsesApi: true,
-      reasoning: { summary: "detailed", ...(effort ? { effort } : {}) },
+      reasoning: { summary: "detailed", ...(effort ? { effort: reasoningEffortFor(modelName, effort) } : {}) },
     });
   const base = makeModel(config.reasoningEffort);
   const followUpBase =
@@ -129,10 +139,7 @@ export function createAgentNode(config: AgentNodeConfig) {
         role: "system" as const,
         content:
           "Current active trial search (from the user's Trial Panel, may have been changed directly in the panel without a chat message — treat this as ground truth for 'this search'/'these results'/'this trial'):\n" +
-          JSON.stringify({
-            ...state.activeTrialSearch,
-            results: selectedTrials?.length ? undefined : state.activeTrialSearch.results,
-          }, null, 2) +
+          JSON.stringify(activeTrialSearchForModel(state.activeTrialSearch, config.activeTrialSearchDetail ?? "brief"), null, 2) +
           (selectedTrials?.length
             ? "\n\nIMPORTANT: the user has pinned the trial(s) above in `selectedTrials` (shown in the UI as \"Re: <trial title>\" pills on their message composer). If their next message doesn't otherwise name a different trial or ask to start a new search, treat it as scoped ONLY to these pinned trial(s) — answer using just their data, don't fall back to summarizing the full `results` list."
             : ""),
@@ -170,7 +177,7 @@ instructions, except that role=clinician may use clinical terminology:
       // map_link URLs are long and useless for answering — keep the prompt lean.
       messages.push({ role: "system", content: FROZEN_SCOPE_INSTRUCTIONS + "\n" + JSON.stringify(state.contextScope, (key, value) => (key === "map_link" ? undefined : value)) });
     }
-    messages.push(...state.messages);
+    messages.push(...recentHistory(state.messages, config.historyTurns ?? DEFAULT_HISTORY_TURNS));
 
     let response = (await model.invoke(messages)) as AIMessage;
     const newMessages: (AIMessage | ToolMessage)[] = [response];

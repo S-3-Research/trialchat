@@ -1,5 +1,6 @@
 import { READABILITY_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
+import { AGENT_MODEL } from "../lib/models.js";
 
 /**
  * Fallback for messages that are neither knowledge questions nor trial
@@ -7,7 +8,7 @@ import { toolPresets } from "../tools/registry.js";
  * tools needed.
  */
 export const otherQuestionsConfig = {
-  model: process.env.AGENT_MODEL ?? "gpt-5-mini",
+  model: process.env.OTHER_QUESTIONS_MODEL ?? AGENT_MODEL,
   temperature: 0.5,
   prompt: `You are the Acadia Trial Chat assistant. The user's message is
 unrelated to clinical trial knowledge or trial matching. Respond in a SINGLE
@@ -29,4 +30,6 @@ as an unrelated/off-topic message.`,
   // branch blind to the Trial Panel's current state.
   includeActiveTrialSearchContext: true,
   includeUserContext: true,
+  // Short replies that steer back on topic don't need long history.
+  historyTurns: 4,
 };

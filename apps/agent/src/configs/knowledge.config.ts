@@ -1,12 +1,13 @@
 import { READABILITY_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
+import { AGENT_MODEL } from "../lib/models.js";
 
 /**
  * General clinical-trial / condition knowledge answers — uses the internal
  * knowledge base first, falling back to web search for current info.
  */
 export const knowledgeConfig = {
-  model: "gpt-5.6-terra",
+  model: process.env.KNOWLEDGE_MODEL ?? AGENT_MODEL,
   temperature: 0.3,
   prompt: `You are the Acadia Trial Chat assistant answering general knowledge
 questions about clinical trials, conditions, and the trial process. Use the

@@ -1,7 +1,7 @@
 import { RESPONSE_STYLE_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
-
-type Effort = "minimal" | "low" | "medium" | "high";
+import { AGENT_MODEL } from "../lib/models.js";
+import type { ReasoningEffort } from "../lib/model-params.js";
 
 /**
  * Questions about specific, already-found trials (eligibility, comparison,
@@ -17,9 +17,9 @@ type Effort = "minimal" | "low" | "medium" | "high";
  * registry round-trip.
  */
 export const trialQaConfig = {
-  model: process.env.TRIAL_QA_MODEL ?? process.env.AGENT_MODEL ?? "gpt-5.6-terra",
+  model: process.env.TRIAL_QA_MODEL ?? AGENT_MODEL,
   temperature: 0.3,
-  reasoningEffort: (process.env.TRIAL_QA_REASONING_EFFORT ?? "medium") as Effort,
+  reasoningEffort: (process.env.TRIAL_QA_REASONING_EFFORT ?? "medium") as ReasoningEffort,
   prompt:
     RESPONSE_STYLE_PROMPT +
     `
@@ -54,6 +54,8 @@ as scoped ONLY to those pinned trial(s).`,
   tools: toolPresets.none,
   activityLabel: "Reviewing trial details",
   includeActiveTrialSearchContext: true,
+  activeTrialSearchDetail: "full" as const,
+  historyTurns: 6,
   includeUserContext: true,
   inlineSuggestions: true,
 };

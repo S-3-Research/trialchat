@@ -1,5 +1,7 @@
 import { SYSTEM_PROMPT } from "../prompts/system.js";
 import { toolPresets } from "../tools/registry.js";
+import { AGENT_MODEL } from "../lib/models.js";
+import type { ReasoningEffort } from "../lib/model-params.js";
 
 /**
  * Trial-search specialist (intent "trial_search") — new or changed
@@ -8,22 +10,14 @@ import { toolPresets } from "../tools/registry.js";
  * reasoning; this path stays on low/minimal effort for speed.
  */
 export const apiAgentConfig = {
-  model: process.env.AGENT_MODEL ?? "gpt-5.6-terra",
+  model: process.env.API_AGENT_MODEL ?? AGENT_MODEL,
   temperature: 0.3,
   // Default (medium) reasoning made each api_agent model call take 7-10s;
   // trial matching is mostly argument extraction + summarization.
-  reasoningEffort: (process.env.AGENT_REASONING_EFFORT ?? "low") as
-    | "minimal"
-    | "low"
-    | "medium"
-    | "high",
+  reasoningEffort: (process.env.AGENT_REASONING_EFFORT ?? "low") as ReasoningEffort,
   // Summarizing a search result for the chat is near-templated (the Trial
   // Panel shows the results), so skip most reasoning on that call.
-  followUpReasoningEffort: (process.env.AGENT_FOLLOWUP_REASONING_EFFORT ?? "minimal") as
-    | "minimal"
-    | "low"
-    | "medium"
-    | "high",
+  followUpReasoningEffort: (process.env.AGENT_FOLLOWUP_REASONING_EFFORT ?? "minimal") as ReasoningEffort,
   prompt:
     SYSTEM_PROMPT +
     `\n\nAfter a NEW \`trial_search\` returns, reply with exactly one short

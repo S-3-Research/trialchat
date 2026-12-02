@@ -2,7 +2,10 @@ import { ChatOpenAI } from "@langchain/openai";
 import { z } from "zod";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import type { AgentStateType } from "../state.js";
-import { modelParams } from "../lib/model-params.js";
+import { FAST_MODEL, fastChatParams } from "../lib/models.js";
+import { recentHistory } from "../lib/history.js";
+
+const CLASSIFIER_HISTORY_TURNS = 3;
 
 /**
  * Config for a classifier node — an LLM call constrained to one of a fixed
@@ -52,7 +55,7 @@ export function createClassifierNode<TLabel extends string>(
   // present on every underlying `on_chat_model_stream` event this model
   // emits, regardless of what's merged into `runConfig` per-invoke.
   const model = new ChatOpenAI(
-    modelParams(config.model ?? "gpt-4o-mini", config.temperature ?? 0)
+    fastChatParams(config.model ?? FAST_MODEL, config.temperature ?? 0)
   )
     .withStructuredOutput(schema, { name: "classify" })
     .withConfig({ tags: ["nostream"] });
@@ -64,7 +67,9 @@ export function createClassifierNode<TLabel extends string>(
     const result = await model.invoke(
       [
         { role: "system", content: config.systemPrompt + classifierContextHint(state) },
-        ...state.messages,
+        // Recent turns are enough to resolve "this one"/"the second"; past
+        // tool payloads are stubbed (see `recentHistory`).
+        ...recentHistory(state.messages, CLASSIFIER_HISTORY_TURNS),
       ],
       runConfig
     );

@@ -1,4 +1,5 @@
 import type { Intent } from "../state.js";
+import { FAST_MODEL } from "../lib/models.js";
 
 /**
  * Follow-up prompts shown under each answer, generated after every branch
@@ -11,7 +12,7 @@ import type { Intent } from "../state.js";
  * rather than filter tweaks.
  */
 export const suggestionsConfig = {
-  model: process.env.SUGGESTIONS_MODEL ?? "gpt-5.4-mini",
+  model: process.env.SUGGESTIONS_MODEL ?? FAST_MODEL,
   temperature: 0.3,
   maxSuggestions: 3,
   baseRules: `Based on the conversation so far, write up to 3 short follow-up

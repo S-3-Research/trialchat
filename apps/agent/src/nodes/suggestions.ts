@@ -6,8 +6,11 @@ import { typedUi } from "@langchain/langgraph-sdk/react-ui/server";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
 import type { AgentStateType } from "../state.js";
 import { suggestionsConfig } from "../configs/suggestions.config.js";
-import { modelParams } from "../lib/model-params.js";
+import { fastChatParams } from "../lib/models.js";
+import { recentHistory } from "../lib/history.js";
 import { formatAppliedFilters } from "../tools/trial-search.tool.js";
+
+const SUGGESTIONS_HISTORY_TURNS = 2;
 
 /**
  * Structured-output node: reads the full conversation and pushes a
@@ -41,7 +44,7 @@ const schema = z.object({
 // model-construction time so it's present on every underlying
 // `on_chat_model_stream` event this model emits.
 const model = new ChatOpenAI(
-  modelParams(suggestionsConfig.model, suggestionsConfig.temperature)
+  fastChatParams(suggestionsConfig.model, suggestionsConfig.temperature)
 )
   .withStructuredOutput(schema, { name: "suggestions" })
   .withConfig({ tags: ["nostream"] });
@@ -124,8 +127,10 @@ export async function generateSuggestions(
   config: LangGraphRunnableConfig
 ): Promise<string[]> {
   try {
+    // Follow-ups are about the latest exchange; older turns only add tokens.
+    const recent = recentHistory(messages, SUGGESTIONS_HISTORY_TURNS);
     const result = await model.invoke(
-      [{ role: "system", content: buildSystemPrompt(messages, state) }, ...messages],
+      [{ role: "system", content: buildSystemPrompt(recent, state) }, ...recent],
       config
     );
     return result.suggestions;

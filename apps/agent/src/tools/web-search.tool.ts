@@ -1,6 +1,7 @@
 import { z } from "zod";
 import OpenAI from "openai";
 import type { AgentTool } from "./registry.js";
+import { FAST_MODEL, fastResponsesReasoning } from "../lib/models.js";
 
 /**
  * Searches the public web via a standalone OpenAI Responses API call using
@@ -33,8 +34,10 @@ type UrlCitation = {
 
 async function searchWeb({ query }: WebSearchArgs) {
   try {
+    const model = process.env.WEB_SEARCH_MODEL ?? FAST_MODEL;
     const response = await getClient().responses.create({
-      model: process.env.WEB_SEARCH_MODEL ?? "gpt-4o-mini",
+      model,
+      reasoning: fastResponsesReasoning(model),
       input: query,
       tools: [{ type: "web_search" }],
       include: ["web_search_call.action.sources"],
