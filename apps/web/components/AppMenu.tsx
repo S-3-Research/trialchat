@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Bookmark, CircleHelp, Home, Moon, Settings, Sun, Type, UserRound } from "lucide-react";
+import { Bookmark, CircleHelp, Home, Moon, Settings, ShieldCheck, Sun, Type, UserRound } from "lucide-react";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { useFontSize } from "@/contexts/FontSizeContext";
 import { ModeBadges } from "@/components/ModeBanner";
@@ -62,6 +62,12 @@ export function AppMenuContent({ align }: { align: "start" | "end" }) {
             </Link>
           </DropdownMenu.Item>
         ))}
+        <DropdownMenu.Item asChild>
+          <Link href="/privacy" className={ITEM_CLASS}>
+            <ShieldCheck className="w-4 h-4 opacity-70" strokeWidth={1.5} />
+            Privacy
+          </Link>
+        </DropdownMenu.Item>
         <DropdownMenu.Separator className="my-1 h-px bg-slate-200 dark:bg-slate-700/70" />
         <DropdownMenu.Item onSelect={() => setPreference(preference === "dark" ? "light" : "dark")} className={ITEM_CLASS}>
           <Moon className="w-4 h-4 opacity-70 dark:hidden" strokeWidth={1.5} />

@@ -98,21 +98,20 @@ export function IntakeFormModal({ onComplete, onSkip }: IntakeFormModalProps) {
           ))}
         </div>
 
-        <div key={step} className={`relative ${direction === "forward" ? "animate-intake-step-forward" : "animate-intake-step-back"}`}>
-          <h2 id="intake-title" className="text-xl font-semibold leading-snug">
-            {step === 1 && <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">Welcome! </span>}
-            {question.title}
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{question.description}</p>
-
-          <div role="radiogroup" aria-label={question.title} className="mt-5 flex flex-col gap-3">
-            {question.options.map((o) => (
-              <ChoiceCard key={o.value} label={o.label} description={o.description} checked={picked === o.value} isDefault={o.value === question.defaultValue} onSelect={() => onSelect(o.value)} />
-            ))}
+        {/* Every step sits in the same grid cell; the hidden ones only reserve
+            the tallest step's height, so the dots and footer never move. */}
+        <div className="relative grid">
+          {steps.map((s, i) => i + 1 !== step && (
+            <div key={`ghost-${i}`} aria-hidden inert className="invisible [grid-area:1/1]">
+              <StepBody question={s.question as IntakeQuestion<string>} welcome={i === 0} />
+            </div>
+          ))}
+          <div key={step} className={`[grid-area:1/1] ${direction === "forward" ? "animate-intake-step-forward" : "animate-intake-step-back"}`}>
+            <StepBody question={question} welcome={step === 1} picked={picked} onSelect={onSelect} />
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between gap-3">
+        <div className="mt-6 flex h-10 items-center justify-between gap-3">
           {step > 1 ? (
             <button type="button" onClick={() => go(step - 1)} className={btnSecondary}>
               <ArrowLeft aria-hidden className="h-4 w-4" />
@@ -125,5 +124,23 @@ export function IntakeFormModal({ onComplete, onSkip }: IntakeFormModalProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+function StepBody({ question, welcome, picked = null, onSelect }: { question: IntakeQuestion<string>; welcome: boolean; picked?: string | null; onSelect?: (v: string) => void }) {
+  return (
+    <>
+      <h2 id={onSelect ? "intake-title" : undefined} className="text-xl font-semibold leading-snug">
+        {welcome && <span className="bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">Welcome! </span>}
+        {question.title}
+      </h2>
+      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{question.description}</p>
+
+      <div role="radiogroup" aria-label={question.title} className="mt-5 flex flex-col gap-3">
+        {question.options.map((o) => (
+          <ChoiceCard key={o.value} label={o.label} description={o.description} checked={picked === o.value} isDefault={o.value === question.defaultValue} onSelect={() => onSelect?.(o.value)} />
+        ))}
+      </div>
+    </>
   );
 }

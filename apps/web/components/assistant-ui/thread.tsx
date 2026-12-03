@@ -2,6 +2,7 @@
 
 import type { FC, ComponentProps } from "react";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ThreadPrimitive,
   ComposerPrimitive,
@@ -289,6 +290,13 @@ const ThreadWelcome: FC<{ greeting: string; prompts: ChatStarterPrompt[] }> = ({
           );
         })}
       </div>
+
+      <p className="text-xs text-slate-400 dark:text-slate-500">
+        Anonymous — no sign-in needed.{" "}
+        <Link href="/privacy" className="underline underline-offset-2 hover:text-slate-700 dark:hover:text-slate-300">
+          Privacy
+        </Link>
+      </p>
     </div>
   );
 };

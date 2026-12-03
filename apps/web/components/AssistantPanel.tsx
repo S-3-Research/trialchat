@@ -4,6 +4,7 @@ import type { ThreadContextScope } from "@/lib/bookmarks";
 import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPanel";
 import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
 import { PanelLeftOpen, PanelRight, Minimize2 } from "lucide-react";
+import { PrivacyPopover } from "@/components/PrivacyPopover";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AssistantRuntimeProvider, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
@@ -1198,7 +1199,10 @@ function AssistantPanelBody({
                   <div className={`flex items-center justify-between gap-3 shrink-0 pt-4 lg:pt-6 ${scope ? "mb-2" : ""} ${CHAT_PADDING_X}`}>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <CompactAppMenu />
-                      <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
+                      <span className="flex items-center min-w-0">
+                        <span aria-hidden className={CHAT_TITLE_CLASS}>Ask TrialChat</span>
+                        <PrivacyPopover />
+                      </span>
                     </div>
                     <div className="flex items-center gap-1">
                       {isMobile && <TrialPanelHeaderIcons historyOpen={mobileSheet === "history"} onToggleHistory={toggleHistory} />}

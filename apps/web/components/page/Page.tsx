@@ -59,6 +59,10 @@ export function PageFooter() {
   return (
     <footer className="mt-12 border-t border-slate-200 pt-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
       Developed by S-3 Research LLC
+      <span aria-hidden className="mx-2">·</span>
+      <Link href="/privacy" className="underline-offset-4 hover:text-slate-900 hover:underline dark:hover:text-white">
+        Privacy
+      </Link>
     </footer>
   );
 }
