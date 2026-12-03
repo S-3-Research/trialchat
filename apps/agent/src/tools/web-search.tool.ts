@@ -1,7 +1,8 @@
 import { z } from "zod";
 import OpenAI from "openai";
 import type { AgentTool } from "./registry.js";
-import { FAST_MODEL, fastResponsesReasoning } from "../lib/models.js";
+import { FAST_MODEL } from "../lib/models.js";
+import { isReasoningModel, reasoningEffortFor, type ReasoningEffort } from "../lib/model-params.js";
 
 /**
  * Searches the public web via a standalone OpenAI Responses API call using
@@ -20,9 +21,26 @@ const webSearchSchema = z.object({
 
 type WebSearchArgs = z.infer<typeof webSearchSchema>;
 
+/**
+ * Not FAST_REASONING_EFFORT: "minimal" is rejected alongside web_search, and
+ * "none" intermittently stalls the request with no response at all (and is
+ * slower when it does answer), which froze the knowledge node.
+ */
+const WEB_SEARCH_EFFORT = (process.env.WEB_SEARCH_REASONING_EFFORT ?? "low") as ReasoningEffort;
+
+// A stalled search should fail fast (the node answers without it) instead of
+// sitting on the SDK's 10-minute default; one retry usually lands.
+const WEB_SEARCH_TIMEOUT_MS = Number(process.env.WEB_SEARCH_TIMEOUT_MS ?? 30_000);
+
+// The answering model rewrites this into a short reply anyway, so ask for
+// compact facts: ~half the output tokens, and with a "low" search context
+// ~5s faster per search in benchmarks (13.7s -> 8.7s avg).
+const SEARCH_INSTRUCTIONS =
+  "Search the web and return only the key facts as 3-6 short bullets (max ~120 words total), each with its source. No intro or conclusion.";
+
 let client: OpenAI | undefined;
 function getClient(): OpenAI {
-  client ??= new OpenAI();
+  client ??= new OpenAI({ timeout: WEB_SEARCH_TIMEOUT_MS, maxRetries: 1 });
   return client;
 }
 
@@ -37,9 +55,10 @@ async function searchWeb({ query }: WebSearchArgs) {
     const model = process.env.WEB_SEARCH_MODEL ?? FAST_MODEL;
     const response = await getClient().responses.create({
       model,
-      reasoning: fastResponsesReasoning(model),
+      reasoning: isReasoningModel(model) ? { effort: reasoningEffortFor(model, WEB_SEARCH_EFFORT) } : undefined,
+      instructions: SEARCH_INSTRUCTIONS,
       input: query,
-      tools: [{ type: "web_search" }],
+      tools: [{ type: "web_search", search_context_size: "low" }],
       include: ["web_search_call.action.sources"],
     });
 

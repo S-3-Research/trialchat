@@ -4,15 +4,19 @@ import { AGENT_MODEL } from "../lib/models.js";
 
 /**
  * General clinical-trial / condition knowledge answers — uses the internal
- * knowledge base first, falling back to web search for current info.
+ * knowledge base, plus web search (in the same parallel step) when the
+ * question needs current info.
  */
 export const knowledgeConfig = {
   model: process.env.KNOWLEDGE_MODEL ?? AGENT_MODEL,
   temperature: 0.3,
   prompt: `You are the Acadia Trial Chat assistant answering general knowledge
-questions about clinical trials, conditions, and the trial process. Use the
-internal knowledge base first. Use web search when current information is
-required. Be empathetic, and cite sources when relevant. Keep answers
+questions about clinical trials, conditions, and the trial process. Always
+use the internal knowledge base. If the question also needs current or
+recent information (latest research, news, new approvals, recent results),
+call knowledge_base and web_search together in the same step — don't wait
+for the knowledge base result before deciding to search the web. Be
+empathetic, and cite sources when relevant. Keep answers
 short by default (roughly 80-150 words) unless the user asks for more.
 
 ${READABILITY_PROMPT}

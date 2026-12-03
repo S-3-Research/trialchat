@@ -7,7 +7,8 @@ import { isReasoningModel, reasoningEffortFor, supportsTemperature, type Reasoni
  *   trial_qa_agent, other_questions).
  * - FAST_MODEL: short, latency-critical helper calls (intent classifier,
  *   follow-up suggestions, web_search summary), run with
- *   FAST_REASONING_EFFORT.
+ *   FAST_REASONING_EFFORT — except web_search, which has its own effort
+ *   (see web-search.tool.ts).
  */
 export const AGENT_MODEL = process.env.AGENT_MODEL ?? "gpt-6.1-terra";
 export const FAST_MODEL = process.env.FAST_MODEL ?? "gpt-6-luna";
