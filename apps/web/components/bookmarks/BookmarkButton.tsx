@@ -7,18 +7,6 @@ import type { Trial } from "@/lib/types/trialSearch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useNotify } from "@/components/ui/Toast";
 
-/**
- * The labelled Save toggle on trial cards: a borderless pill, grey "Save"
- * until saved, then blue "Saved" with a filled icon. (The details footer
- * keeps the same grey→blue logic in its outlined action pills.)
- */
-export const saveToggleClass = (saved: boolean) =>
-  `inline-flex items-center rounded-full font-semibold ${
-    saved
-      ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
-      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-  }`;
-
 /** `compact` renders a bare inline icon button (no padding/background), meant to be
  * embedded inside another pill/badge (e.g. the card's #NN index pill) rather than
  * standing alone. `pillClassName` instead makes the *whole* pill the button — hover/
@@ -26,7 +14,7 @@ export const saveToggleClass = (saved: boolean) =>
  * with `children` (e.g. the "#NN" label) rendered alongside it. `trial` is captured
  * into the bookmark as-is — it's the only copy of this trial's data any frozen
  * conversation built from it will ever see. */
-export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, iconClassName = "h-3 w-3", showLabel, labelClassName, onToggle, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; /** A function gets whether the trial is saved (see `saveToggleClass`). */ pillClassName?: string | ((saved: boolean) => string); /** Icon size for the `pillClassName` variant. */ iconClassName?: string; /** `pillClassName` variant: icon followed by "Save" / "Saved". */ showLabel?: boolean; /** Classes for that label, e.g. to hide it where the row is tight. */ labelClassName?: string; /** Replaces the built-in add/remove + confirmation toast (e.g. /bookmarks' animated remove with undo). */ onToggle?: (next: boolean) => void; children?: ReactNode }) {
+export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact, pillClassName, iconClassName = "h-3 w-3", showLabel, labelClassName, onToggle, renderIcon, children }: { trial: Trial; sourceThreadId?: string; sourceSearchId?: string; compact?: boolean; /** A function gets whether the trial is saved. */ pillClassName?: string | ((saved: boolean) => string); /** Icon size for the `pillClassName` variant. */ iconClassName?: string; /** `pillClassName` variant: icon followed by "Save" / "Saved". */ showLabel?: boolean; /** Classes for that label, e.g. to hide it where the row is tight. */ labelClassName?: string; /** Replaces the built-in add/remove + confirmation toast (e.g. /bookmarks' animated remove with undo). */ onToggle?: (next: boolean) => void; /** `pillClassName` variant: replaces the default bookmark icon (e.g. the cards' Save corner). `ready` is false until saved state has loaded. */ renderIcon?: (saved: boolean, ready: boolean) => ReactNode; children?: ReactNode }) {
   const { ready, error, isTrialBookmarked, setBookmarked } = useBookmarks();
   const trialId = trial.id!;
   const active = isTrialBookmarked(trialId);
@@ -44,10 +32,10 @@ export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact,
     const pillClass = typeof pillClassName === "function" ? pillClassName(active) : pillClassName;
     const pill = <button type="button" disabled={!ready} aria-pressed={active}
       aria-label={showLabel ? `${active ? "Saved" : "Save"} ${trialId}${active ? " (remove from Saved Trials)" : " to Saved Trials"}` : `${active ? "Remove saved trial" : "Save trial"} ${trialId}`}
-      className={`${pillClass} group active:scale-95 transition-[color,background-color,transform] duration-150 disabled:opacity-40 disabled:active:scale-100 ${showLabel ? "" : "hover:brightness-95 dark:hover:brightness-125"}`}
+      className={`${pillClass} group active:scale-95 transition-[color,background-color,scale] duration-150 disabled:opacity-40 disabled:active:scale-100 ${showLabel ? "" : "hover:brightness-95 dark:hover:brightness-125"}`}
       onClick={onClick}>
       {children}
-      <Bookmark className={`${iconClassName} transition-transform duration-150 group-hover:scale-110`} fill={active ? "currentColor" : "none"} />
+      {renderIcon ? renderIcon(active, ready) : <Bookmark className={`${iconClassName} transition-transform duration-150 group-hover:scale-110`} fill={active ? "currentColor" : "none"} />}
       {showLabel && <span className={labelClassName}>{active ? "Saved" : "Save"}</span>}
     </button>;
     return showLabel ? pill : <Tooltip label={active ? "Remove from Saved Trials" : "Save trial"}>{pill}</Tooltip>;

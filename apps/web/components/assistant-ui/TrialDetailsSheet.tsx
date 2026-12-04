@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
-  ChevronRight, Loader2, ArrowRight, MessageSquareText,
+  MapPin, ExternalLink, Check, X as XIcon, Minus, FileText, ClipboardList, ChevronDown, ChevronLeft,
+  ChevronRight, Loader2, MessageSquareText,
 } from "lucide-react";
 import type { Trial, TrialLocation, TrialSearchCriteria } from "@/lib/types/trialSearch";
 import { buildTrackedUrl } from "@/lib/trackLink";
@@ -15,11 +15,12 @@ import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTit
 import { phaseEntry } from "@/lib/glossary";
 import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
 import { EligibilityText, InterventionTerms, abbreviatePhase, abbreviateStatus, formatPhase } from "./TrialCard";
-import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
+import { PANEL_HEADER_BTN_LABELLED, PANEL_HEADER_LABEL, PANEL_HEADER_PT, PANEL_HEADER_ROW, PANEL_PADDING_X, PanelBackButton, panelHeaderBtn, scrollEdgeBorder } from "./TrialPanelShell";
 import { GlassDock } from "./AskInput";
 import { useMobileDock } from "@/components/MobileDock";
 import { useChatComposerFocus } from "./chatLayoutContext";
 import { useExplainScope } from "./SelectionExplain";
+import { ContactSiteButton } from "@/components/contact/ContactSiteButton";
 import type { AgentRoute } from "@/lib/agentRoute";
 
 const looksLikeUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -294,13 +295,15 @@ function SummaryText({ text }: { text: string }) {
   );
 }
 
-function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange, askRow }: {
+function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange, askRow, contact }: {
   t: Trial;
+  /** The Contact trial site CTA, right under the summary. */
+  contact?: ReactNode;
   criteria?: TrialSearchCriteria;
   onUpdateCriteria?: (patch: Partial<TrialSearchCriteria>) => void;
   checking?: boolean;
   onTitleHiddenChange: (hidden: boolean) => void;
-  /** Quick questions + Next step, right under the key facts (when the sheet has no action footer). */
+  /** Quick questions, right under the key facts (when the sheet has no action footer). */
   askRow?: ReactNode;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -379,6 +382,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
               </p>
             ) : null}
             <SummaryText text={trialSummary(t)} />
+            {contact}
           </div>
           {tiles.length > 0 && (
             <dl className="grid grid-cols-2 @2xl:grid-cols-4 gap-3 mb-6">
@@ -560,29 +564,17 @@ const QUICK_QUESTIONS = [
  *   Chat composer (whose box is the one ask box): questions on the left, led
  *   by "Ask in chat", which moves the user to the composer with this trial as
  *   its "Re:" scope (pinned via `onPin`) or, when it can't be pinned, named
- *   in a prefilled draft; Save / Next step on the right.
+ *   in a prefilled draft. All tinted: the sheet's one solid button is
+ *   Contact trial site, under the summary.
  * - Otherwise (mobile, Chat minimized) the Trials ask bar floats over the
- *   sheet (TrialsDock), so there's no footer: the quick questions and Next
- *   step sit under the key facts, Save in the top bar.
+ *   sheet (TrialsDock), so there's no footer: the quick questions sit under
+ *   the key facts.
+ * Save is never here — it's always in the top bar.
  */
 const ACTION_BASE =
   "inline-flex items-center gap-2 h-10 rounded-full px-4 text-sm font-semibold transition-[color,background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100";
 /** One-tap questions. */
 const ACTION_ASK = `${ACTION_BASE} text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/15 dark:hover:bg-blue-500/25`;
-/** The way into the composer: the footer's one solid button, matching the composer's Send. */
-const ACTION_PRIMARY = `${ACTION_BASE} text-white bg-blue-600 hover:bg-blue-700`;
-/** Done to the trial rather than asked about it (Save, Next step); the ask pill's white-and-hairline material. */
-const ACTION_NEUTRAL = `${ACTION_BASE} text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800`;
-/** Save once saved: the same pill, in the cards' "Saved" blue. */
-const ACTION_SAVED = `${ACTION_BASE} text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/40 hover:bg-blue-50 dark:hover:bg-blue-500/10`;
-/** Save in the compact top bar: same toggle, header-sized. */
-const HEADER_SAVE = (saved: boolean) =>
-  `inline-flex items-center gap-1.5 h-8 rounded-full px-2.5 @md:px-3 text-[0.8125rem] font-semibold border transition-[color,background-color,transform] duration-150 active:scale-[0.97] ${
-    saved
-      ? "text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/40 hover:bg-blue-50 dark:hover:bg-blue-500/10"
-      : "text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800"
-  }`;
-
 const trialName = (t: Trial) => t.title ?? t.id ?? "this trial";
 
 function QuickQuestions({ t, disabled, onAsk }: { t: Trial; disabled?: boolean; onAsk: (question: string, route?: AgentRoute) => void }) {
@@ -594,13 +586,11 @@ function QuickQuestions({ t, disabled, onAsk }: { t: Trial; disabled?: boolean; 
   ));
 }
 
-function AskBox({ t, disabled, onAsk, onPin, actions }: {
+function AskBox({ t, disabled, onAsk, onPin }: {
   t: Trial;
   disabled?: boolean;
   onAsk?: (question: string, route?: AgentRoute) => void;
   onPin?: () => boolean;
-  /** Save / Next step. */
-  actions: ReactNode;
 }) {
   const about = `About "${trialName(t)}"${t.id && t.title ? ` (${t.id})` : ""}: `;
   const focusChat = useChatComposerFocus();
@@ -609,20 +599,18 @@ function AskBox({ t, disabled, onAsk, onPin, actions }: {
       <ScrollRow className="flex-1 gap-2">
         {onAsk && focusChat && (
           // Only pins and moves to the composer — nothing is sent, so it works mid-reply too.
-          <button type="button" onClick={() => focusChat(onPin?.() ? undefined : about)} className={ACTION_PRIMARY}>
+          <button type="button" onClick={() => focusChat(onPin?.() ? undefined : about)} className={ACTION_ASK}>
             <MessageSquareText className="w-4 h-4" strokeWidth={2} />
             Ask in chat
           </button>
         )}
         {onAsk && <QuickQuestions t={t} disabled={disabled} onAsk={onAsk} />}
       </ScrollRow>
-      <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }
 
-const NAV_BTN =
-  "p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed";
+const NAV_BTN = panelHeaderBtn();
 
 /**
  * Details view for one trial, built only from what the search result
@@ -713,7 +701,6 @@ export function TrialDetailsSheet({
 
   const [titleHidden, setTitleHidden] = useState(false);
   // Narrow sheets: "Back to results" → "Results" (same "‹ Page" form as Chat's "‹ Trials").
-  const shortBackLabel = backLabel.replace(/^back to\s+/i, "").replace(/^./, (c) => c.toUpperCase());
   const sheetRef = useRef<HTMLDivElement>(null);
   useSwipeToDismiss(sheetRef, open, onClose, { direction: "right" });
   // The Trials ask bar floats over this sheet (see TrialsDock): no footer of our own.
@@ -741,19 +728,10 @@ export function TrialDetailsSheet({
       {t && (
         <ToastScope name="details">
           {/* One-line bar; the full title block scrolls with the body. */}
-          <div className={`@container shrink-0 ${PANEL_PADDING_X} pt-3.5 lg:pt-[22px] pb-3 border-b ${scrollEdgeBorder(titleHidden)}`}>
-            <div className={`${COLUMN} flex items-center gap-3`}>
-                <button
-                  ref={backRef}
-                  type="button"
-                  onClick={onClose}
-                  aria-label={backLabel}
-                  className="-ml-2 shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" strokeWidth={2} />
-                  <span className="@md:hidden">{shortBackLabel}</span>
-                  <span className="hidden @md:inline">{backLabel}</span>
-                </button>
+          {/* Same title-bar metrics as the list views (TrialPanelShell), so opening details never shifts the bar. */}
+          <div className={`@container shrink-0 ${PANEL_PADDING_X} ${PANEL_HEADER_PT} pb-2 border-b ${scrollEdgeBorder(titleHidden)}`}>
+            <div className={`${COLUMN} ${PANEL_HEADER_ROW}`}>
+                <PanelBackButton buttonRef={backRef} label={backLabel} onClick={onClose} />
                 <p
                   aria-hidden
                   className={`min-w-0 flex-1 truncate text-lg leading-7 font-semibold text-slate-900 dark:text-white transition-opacity duration-150 motion-reduce:transition-none ${
@@ -762,15 +740,16 @@ export function TrialDetailsSheet({
                 >
                   {t.title ?? "Untitled trial"}
                 </p>
-                {docked && t.id && showBookmark && (
+                {/* View actions: Save (labelled once the bar has room, like every title-bar button), then the pager. */}
+                {t.id && showBookmark && (
                   <BookmarkButton
                     trial={t}
                     sourceThreadId={sourceThreadId}
                     sourceSearchId={sourceSearchId}
                     showLabel
                     iconClassName="w-4 h-4"
-                    pillClassName={HEADER_SAVE}
-                    labelClassName="hidden @md:inline"
+                    labelClassName={PANEL_HEADER_LABEL}
+                    pillClassName={(saved) => `${panelHeaderBtn(saved ? "saved" : "default")} ${PANEL_HEADER_BTN_LABELLED}`}
                   />
                 )}
                 {pos && pos.total > 1 && (
@@ -798,16 +777,8 @@ export function TrialDetailsSheet({
             onUpdateCriteria={onUpdateCriteria}
             checking={checking}
             onTitleHiddenChange={setTitleHidden}
-            askRow={docked ? (
-              <>
-                {onAsk && <QuickQuestions t={t} disabled={askDisabled} onAsk={onAsk} />}
-                {/* Placeholder for an upcoming "what to do next" flow. */}
-                <button type="button" className={ACTION_NEUTRAL} onClick={() => {}}>
-                  Next step
-                  <ArrowRight className="w-4 h-4" strokeWidth={2} />
-                </button>
-              </>
-            ) : undefined}
+            askRow={docked && onAsk ? <QuickQuestions t={t} disabled={askDisabled} onAsk={onAsk} /> : undefined}
+            contact={<ContactSiteButton trial={t} variant="details" sourceThreadId={sourceThreadId} sourceSearchId={sourceSearchId} />}
           />
           {docked ? (
             <div className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4" style={{ bottom: "calc(var(--dock-h, 0px) + 0.75rem)" }}>
@@ -822,26 +793,6 @@ export function TrialDetailsSheet({
               disabled={askDisabled}
               onAsk={onAsk}
               onPin={onPin}
-              actions={
-                <>
-                  {t.id && showBookmark && (
-                    <BookmarkButton
-                      trial={t}
-                      sourceThreadId={sourceThreadId}
-                      sourceSearchId={sourceSearchId}
-                      showLabel
-                      iconClassName="w-4 h-4"
-                      pillClassName={(saved) => (saved ? ACTION_SAVED : ACTION_NEUTRAL)}
-                      labelClassName="hidden @2xl:inline"
-                    />
-                  )}
-                  {/* Placeholder for an upcoming "what to do next" flow. */}
-                  <button type="button" className={ACTION_NEUTRAL} onClick={() => {}}>
-                    Next step
-                    <ArrowRight className="w-4 h-4" strokeWidth={2} />
-                  </button>
-                </>
-              }
             />
           </div>
           </GlassDock>

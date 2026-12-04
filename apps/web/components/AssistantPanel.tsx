@@ -30,6 +30,7 @@ import type { MatchProfile } from "@/components/MatchProfileModal";
 import { matchProfileToSearchArgs } from "@/lib/matchProfile";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { TrialPanel } from "@/components/assistant-ui/TrialPanel";
+import { PANEL_HEADER_BTN_LABELLED, PANEL_HEADER_LABEL, panelHeaderBtn } from "@/components/assistant-ui/TrialPanelShell";
 import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { MobileDockContext, useTabCarousel, type MobileDockValue, type MobileTab, type TabActivity } from "@/components/MobileDock";
 import { CHAT_DEFAULT_PERCENT, CHAT_PERCENT_STORAGE_KEY, PanelEdgeTab, PanelSplitter, clampChatPercent, setChatPercentAnimated } from "@/components/PanelSplitter";
@@ -1480,13 +1481,8 @@ function TrialPanelHeaderIcons({
   historyOpen: boolean;
   onToggleHistory: () => void;
 }) {
-  const buttonClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 h-7 px-1.5 @xl:pl-2 @xl:pr-2.5 rounded-lg text-[0.8125rem] font-semibold transition-colors ${
-      active
-        ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400"
-        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
-    }`;
-  const labelClass = "hidden @xl:inline";
+  const buttonClass = (active: boolean) => `${panelHeaderBtn(active ? "active" : "default")} ${PANEL_HEADER_BTN_LABELLED}`;
+  const labelClass = PANEL_HEADER_LABEL;
   return (
     <div className="flex items-center gap-0.5">
       <Tooltip label="New search">

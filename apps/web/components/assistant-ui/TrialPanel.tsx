@@ -488,7 +488,7 @@ export function TrialPanel({ onAsk, onScope, headerActions }: {
   return (
     // `data-dock-host`: the shared ask bar (TrialsDock, last below) publishes its height here for both the list and the details sheet.
     <div data-dock-host className="relative w-full h-full">
-    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" count={0} headerActions={headerActions} description={status !== "idle" && !editingFilters ? <CriteriaRow onEdit={() => setEditingFilters(true)} /> : undefined} onBack={editingFilters ? () => setEditingFilters(false) : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton} appMenu={!editingFilters}>
+    <TrialPanelShell title={panelTitle} ariaLabel="Trial Panel" headerActions={editingFilters ? undefined : headerActions} description={status !== "idle" && !editingFilters ? <CriteriaRow onEdit={() => setEditingFilters(true)} /> : undefined} onBack={editingFilters ? () => setEditingFilters(false) : undefined} selfScrollingBody={showingStartForm} scrollResetKey={showSkeleton} appMenu={!editingFilters}>
           {/*
            * Both TrialSearchStartForm usages below explicitly give it a
            * `h-full` wrapper — the form's own root uses `h-full flex

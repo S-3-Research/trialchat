@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { ArrowLeft, PanelRightClose } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -21,6 +21,45 @@ export const PANEL_BLEED_INSET_X = "-inset-x-6 xl:-inset-x-8";
  */
 export const scrollEdgeBorder = (scrolledUnder: boolean) =>
   `transition-colors duration-150 ${scrolledUnder ? "border-slate-200/70 dark:border-slate-700/60" : "border-transparent"}`;
+
+/**
+ * Trial Panel title bars (list views and the details sheet share these, so
+ * switching views never shifts the bar): a 40px row with the same top
+ * offset, laid out as
+ *   [Back or app menu] [Title] ··· [view actions] | [panel-wide actions]
+ * Panel-wide actions (New search / History) only appear on top-level views.
+ */
+export const PANEL_HEADER_PT = "pt-2.5 lg:pt-[18px]";
+export const PANEL_HEADER_ROW = "flex h-10 items-center gap-3";
+/** Every title-bar button: ghost, 32px, rounded-lg; its label shows once the bar has room (`PANEL_HEADER_LABEL`). */
+export const panelHeaderBtn = (tone: "default" | "active" | "saved" = "default") =>
+  `inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-1.5 text-[0.8125rem] font-semibold transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed ${
+    tone === "active"
+      ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400"
+      : tone === "saved"
+      ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+      : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+  }`;
+/** Extra side padding for a title-bar button while its label is showing. */
+export const PANEL_HEADER_BTN_LABELLED = "@xl:pl-2 @xl:pr-2.5";
+export const PANEL_HEADER_LABEL = "hidden @xl:inline";
+
+/** Back from a sub-view (Edit filters, trial details): the one back control, in the leading slot. */
+export function PanelBackButton({ label = "Back to results", onClick, buttonRef }: {
+  label?: string;
+  onClick: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  // "Back to results" → "Results" while the bar is narrow.
+  const short = label.replace(/^back to\s+/i, "").replace(/^./, (c) => c.toUpperCase());
+  return (
+    <button ref={buttonRef} type="button" onClick={onClick} aria-label={label} className={`${panelHeaderBtn()} -ml-1.5 pr-2.5`}>
+      <ArrowLeft className="h-4 w-4" strokeWidth={2} />
+      <span className="@xl:hidden">{short}</span>
+      <span className={PANEL_HEADER_LABEL}>{label}</span>
+    </button>
+  );
+}
 
 /**
  * Bottom ask bar spacing. Phones keep it tight — 12px around the 56px box,
@@ -46,14 +85,14 @@ export function TrialsDock({ placeholder = "Ask TrialChat…", detail, hidden }:
 }
 
 /** Shared visual structure; callers own search vs. snapshot behavior. */
-export function TrialPanelShell({ title, ariaLabel, count, onClose, onBack, headerActions, description, selfScrollingBody, scrollResetKey, appMenu = true, children }: {
+export function TrialPanelShell({ title, ariaLabel, onClose, onBack, headerActions, description, selfScrollingBody, scrollResetKey, appMenu = true, children }: {
   title: string;
   /** Stable landmark name for assistive tech when `title` is dynamic (e.g. "9 matching trials"). Defaults to `title`. */
   ariaLabel?: string;
-  count: number;
   onClose?: () => void;
   /** Extra controls rendered to the right of the title (e.g. the Trial
-   * Panel's New Search / Search History icon row). Rendered alongside
+   * Panel's New Search / Search History icon row — top-level views only,
+   * so leave it out on sub-views like Edit filters). Rendered alongside
    * `onClose` if supplied. Window controls (expand / hide) live on the
    * Chat card only — see AssistantPanel.tsx. */
   headerActions?: ReactNode;
@@ -90,26 +129,18 @@ export function TrialPanelShell({ title, ariaLabel, count, onClose, onBack, head
       <ToastSlot />
     </div>
   );
-  return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className={`@container w-full h-full flex flex-col pt-4 lg:pt-6 ${dock || selfScrollingBody ? "" : "pb-6 typing:pb-3"} typing:pt-3 min-w-0`}>
-    <div className={`typing:hidden flex items-center justify-between gap-3 mb-3 shrink-0 ${PANEL_PADDING_X}`}>
+  return <ToastScope name="panel"><section aria-label={ariaLabel ?? title} className={`@container w-full h-full flex flex-col ${PANEL_HEADER_PT} ${dock || selfScrollingBody ? "" : "pb-6 typing:pb-3"} typing:pt-3 min-w-0`}>
+    <div className={`typing:hidden ${PANEL_HEADER_ROW} justify-between mb-2 shrink-0 ${PANEL_PADDING_X}`}>
       <div className="flex items-center gap-2.5 min-w-0">
-        {onBack ? (
-          <Tooltip label="Back to results">
-            <button type="button" onClick={onBack} aria-label="Back to results" className="-ml-1.5 shrink-0 rounded-lg p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-              <ArrowLeft className="w-5 h-5" strokeWidth={2} />
-            </button>
-          </Tooltip>
-        ) : appMenu && <CompactAppMenu />}
-        <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}
-          {count > 0 && <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-bold">{count}</span>}
-        </h2>
+        {onBack ? <PanelBackButton onClick={onBack} /> : appMenu && <CompactAppMenu />}
+        <h2 className="text-lg leading-7 font-semibold text-slate-900 dark:text-white shrink-0">{title}</h2>
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {headerActions}
         {headerActions && onClose && <span aria-hidden className="mx-1 h-4 w-px bg-slate-200 dark:bg-slate-700" />}
         {onClose && (
           <Tooltip label="Collapse trial panel">
-            <button onClick={onClose} aria-label="Collapse trial panel" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><PanelRightClose className="w-4 h-4" strokeWidth={2} /></button>
+            <button onClick={onClose} aria-label="Collapse trial panel" className={panelHeaderBtn()}><PanelRightClose className="w-4 h-4" strokeWidth={2} /></button>
           </Tooltip>
         )}
       </div>

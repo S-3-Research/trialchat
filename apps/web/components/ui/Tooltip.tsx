@@ -22,9 +22,12 @@ export function Tooltip({
   label,
   children,
   side = "bottom",
+  multiline,
 }: {
   label: string;
   children: ReactNode;
+  /** Wrap a longer explanation instead of keeping it on one line. */
+  multiline?: boolean;
   /** Which side of the trigger the tooltip prefers to appear on. */
   side?: "top" | "bottom" | "left" | "right";
 }) {
@@ -120,7 +123,7 @@ export function Tooltip({
           >
             <span
               role="tooltip"
-              className="block whitespace-nowrap rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.25)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)] animate-tooltip-in"
+              className={`block ${multiline ? "w-64 whitespace-normal leading-relaxed" : "whitespace-nowrap"} rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-[0_12px_32px_-8px_rgba(30,41,59,0.25)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)] animate-tooltip-in`}
             >
               {label}
             </span>

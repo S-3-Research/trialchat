@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Privacy | TrialChat",
 };
 
-const LAST_UPDATED = "December 2, 2026";
+const LAST_UPDATED = "December 4, 2026";
 
 type Section = { heading: string; body: ReactNode };
 
@@ -16,7 +16,10 @@ const SECTIONS: Section[] = [
     body: (
       <ul className="list-disc space-y-1.5 pl-5">
         <li>No account or sign-in is required.</li>
-        <li>We never ask for your name, email, phone number, address, date of birth, or any ID number.</li>
+        <li>
+          We don&apos;t ask for your name, email, or phone number unless you choose to contact a study team, and we never
+          ask for your address, date of birth, or any ID number.
+        </li>
         <li>We don&apos;t use advertising or third-party tracking cookies, and we don&apos;t sell or share your information for marketing.</li>
       </ul>
     ),
@@ -40,6 +43,13 @@ const SECTIONS: Section[] = [
           <strong>Link clicks</strong> — when you open a trial or study-site link, we record which link was opened so we
           can understand what&apos;s useful.
         </li>
+        <li>
+          <strong>Contact requests</strong> — only if you choose &ldquo;Contact trial site&rdquo;: your name, email
+          and/or phone number, how you prefer to be reached, the trial and site, and your age and ZIP code if you choose
+          to include them. We store this on our servers so our team can pass your request to that trial&apos;s study
+          team, and use it only for that. If you tick &ldquo;Remember my details&rdquo;, they&apos;re also kept in your
+          browser to pre-fill your next request.
+        </li>
       </ul>
     ),
   },
@@ -60,9 +70,10 @@ const SECTIONS: Section[] = [
       <ul className="list-disc space-y-1.5 pl-5">
         <li>Delete any conversation from your chat history — it is removed from our servers.</li>
         <li>Clearing your browser&apos;s site data removes your anonymous ID, saved trials, and settings.</li>
+        <li>Remove remembered contact details anytime in Settings. You can ask a study team to stop contacting you at any time.</li>
         <li>
           Please avoid typing details that identify you or someone else (names, contact information, medical record
-          numbers). TrialChat doesn&apos;t need them to find studies.
+          numbers) in chat. TrialChat doesn&apos;t need them to find studies.
         </li>
       </ul>
     ),

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { IntakeFormEdit } from "@/components/IntakeFormEdit";
+import { ContactInfoSettings } from "@/components/contact/ContactInfoSettings";
 import { PageShell, PageHeader, btnPrimary } from "@/components/page/Page";
 import type { IntakeData } from "@/lib/types/intake";
 import { INTAKE_STORAGE_KEY } from "@/lib/types/intake";
@@ -81,6 +82,7 @@ export default function SettingsPage() {
           <Link href="/chat" className={`${btnPrimary} mt-4`}>Go to chat</Link>
         </div>
       )}
+      <ContactInfoSettings />
     </PageShell>
   );
 }

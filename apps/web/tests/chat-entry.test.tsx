@@ -28,7 +28,7 @@ beforeEach(() => {
   const store = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) };
   vi.stubGlobal("sessionStorage", store);
   vi.stubGlobal("localStorage", store);
-  vi.stubGlobal("window", { location: { href: "https://example.com/chat?new=1" }, history: { replaceState: vi.fn() }, dispatchEvent: vi.fn() });
+  vi.stubGlobal("window", { location: { href: "https://example.com/chat?new=1" }, history: { replaceState: vi.fn() }, dispatchEvent: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
 });
 afterEach(async () => { if (root) await act(async () => root?.unmount()); root = undefined; vi.unstubAllGlobals(); });
 

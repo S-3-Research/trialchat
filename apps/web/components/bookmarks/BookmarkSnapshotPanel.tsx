@@ -7,6 +7,8 @@ import type { Trial } from "@/lib/types/trialSearch";
 import { TrialCard } from "@/components/assistant-ui/TrialCard";
 import { TrialPanelShell, TrialsDock } from "@/components/assistant-ui/TrialPanelShell";
 import { TrialDetailsSheet } from "@/components/assistant-ui/TrialDetailsSheet";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { Info } from "lucide-react";
 
 export type TrialSnapshot = Exclude<ThreadContextScope, { type: "trial_search" }>;
 
@@ -60,14 +62,17 @@ export function BookmarkSnapshotPanel({ scope, headerActions, onAsk }: {
       <TrialPanelShell
         title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "saved" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`}
         ariaLabel="Trial Panel"
-        count={0}
         headerActions={headerActions}
-        description={<div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
-          <p>{scope.trialIds.length} {scope.trialIds.length === 1 ? "trial" : "trials"} in this conversation</p>
-          <p>Snapshot from {date}</p>
-          <p>These are the trials included when this conversation started.</p>
-          <p>Trial details reflect what was saved at that time and are not refreshed.</p>
-        </div>}
+        description={
+          <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            Snapshot from {date}
+            <Tooltip multiline label="These are the trials included when this conversation started. Their details are what was saved at that time and aren't refreshed.">
+              <button type="button" aria-label="About this snapshot" className="-m-1 rounded-full p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                <Info className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+            </Tooltip>
+          </p>
+        }
       >
         <div className="flex flex-col gap-3 pt-3.5 pb-4">
           {trials.map((trial, index) => {
