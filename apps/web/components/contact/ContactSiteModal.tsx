@@ -260,7 +260,7 @@ export function ContactSiteModal({ trial, contacted, sourceThreadId, sourceSearc
   if (view === "success") {
     body = (
       <div className="relative text-center">
-        <CircleCheck aria-hidden className="mx-auto h-10 w-10 text-emerald-500" strokeWidth={1.75} />
+        <CircleCheck aria-hidden className="mx-auto h-10 w-10 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
         <h2 id={titleId} className="mt-3 text-xl font-semibold">Request sent</h2>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
           The study team may reach out by {effectivePreferred === "phone" ? "phone" : "email"} about this trial. Sending a request doesn&apos;t enroll you.
@@ -274,7 +274,7 @@ export function ContactSiteModal({ trial, contacted, sourceThreadId, sourceSearc
     body = (
       <>
         {header("Contact requested", trialLine)}
-        <div className="relative mt-5 flex gap-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+        <div className="relative mt-5 flex gap-3 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/60 dark:bg-blue-500/10 px-4 py-3 text-sm text-blue-800 dark:text-blue-200">
           <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
           <p>
             You asked to be contacted on {formatSentAt(contacted.sentAt)}{site ? ` (${site})` : ""}. The study team may reach out — there&apos;s no need to send it again unless your details changed.

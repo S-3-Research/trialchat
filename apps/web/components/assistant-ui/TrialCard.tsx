@@ -208,7 +208,7 @@ export function TrialCard({
 }) {
   const isSaved = mode === "saved";
   const isSnapshot = mode === "bookmark-snapshot";
-  const hasSaveCorner = !!trial.id && !isSnapshot;
+  const hasSave = !!trial.id && !isSnapshot;
   const [expanded, setExpanded] = useState(false);
   // The Ask menu is portalled to <body> and positioned from the trigger's
   // rect: rows are their own containing block / stacking context (entrance
@@ -316,23 +316,6 @@ export function TrialCard({
     >
       {/* Chat is answering about this trial: the shared "working on it" outline (plus the "Answering…" badge below). */}
       <ThinkingRing active={asked} />
-
-      {/* Save is a quarter-circle tab filling the card's top-right corner (see saveCornerClass),
-          inside the corner's padding so it never covers the location on the first line.
-          Bookmark snapshots never mutate live bookmarks. */}
-      {hasSaveCorner && (
-        // `rounded-[inherit]` here and on the tooltip's wrapper span (`*:`) carries the card's radius down to the tab.
-        <div className="absolute right-0 top-0 z-10 rounded-[inherit] *:rounded-[inherit]">
-          <BookmarkButton
-            trial={trial}
-            sourceThreadId={sourceThreadId}
-            sourceSearchId={sourceSearchId}
-            onToggle={onBookmarkToggle}
-            pillClassName={saveCornerClass}
-            renderIcon={(saved, ready) => <SaveCornerIcon saved={saved} ready={ready} />}
-          />
-        </div>
-      )}
 
       <div className="flex flex-1 flex-col gap-3 @lg:flex-row @lg:gap-5">
         {/* What it is */}
@@ -471,8 +454,21 @@ export function TrialCard({
               </p>
             )}
           </div>
-          {/* Ask, then the primary Contact last. Wide: nudged down so the buttons centre on the summary's last line rather than its bottom edge. */}
+          {/* Save · Ask · Contact: lightest to heaviest, the primary Contact last. Wide: nudged down so the buttons centre on the summary's last line rather than its bottom edge.
+              Bookmark snapshots never mutate live bookmarks. */}
           <div className={`flex items-center gap-2 ${ACTION_ROW_CLS}`}>
+            {hasSave && (
+              <BookmarkButton
+                trial={trial}
+                sourceThreadId={sourceThreadId}
+                sourceSearchId={sourceSearchId}
+                onToggle={onBookmarkToggle}
+                showLabel
+                labelClassName="@lg:hidden @2xl:inline"
+                pillClassName={saveButtonClass}
+                renderIcon={(saved, ready) => <SaveIcon saved={saved} ready={ready} />}
+              />
+            )}
             <div>
               <button
                 type="button"
@@ -567,44 +563,36 @@ export function TrialCard({
   );
 }
 
-// Save corner motion — tune here.
+// Save icon motion — tune here.
 /** Saving: the bookmark fills from the bottom up. */
 const SAVE_FILL = "280ms cubic-bezier(0.23, 1, 0.32, 1)";
 /** Unsaving: it drains faster than it fills. */
 const SAVE_DRAIN = "150ms cubic-bezier(0.23, 1, 0.32, 1)";
 
 /**
- * The cards' Save control: a 32px quarter-circle tab in the card's top-right
- * corner. Its outer corner inherits the card's own radius (through the
- * wrapper), so it always tucks inside the border whatever the theme's radius
- * is; the inner arc is an explicit 32px because `rounded-bl-full` would
- * scale the outer corner away.
- * - Saved: always there — a blue-tinted corner with the filled bookmark, so
- *   saved trials read at a glance down the list.
- * - Unsaved: appears from the corner when the card is hovered or the tab is
- *   focused (a quick fade + slight grow, since it plays on every card the
- *   pointer crosses); pointing at the tab previews the saved blue. Touch has
- *   no hover, so there it is always shown, with a 40px hit area.
- * - Press: shrinks toward the corner.
- * Reduced motion: fades only.
+ * The cards' Save button, the lightest of the row: same size and shape as Ask
+ * but no fill — grey until saved, then blue text with a filled bookmark (still
+ * lighter than Ask's blue tint). Its label ("Save" / "Saved") drops away on
+ * cards where the action column is tight (`@lg` up to `@2xl`; see the
+ * `labelClassName` where it's rendered), leaving just the icon — and
+ * `self-stretch` keeps it as tall as its neighbours once the label's line
+ * height is gone.
  */
-const saveCornerClass = (saved: boolean) =>
-  `relative block h-8 w-8 origin-top-right rounded-tr-[inherit] rounded-bl-[32px] transition-[opacity,scale,background-color,color]! ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/50 [@media(hover:none)]:before:absolute [@media(hover:none)]:before:top-0 [@media(hover:none)]:before:right-0 [@media(hover:none)]:before:-bottom-2 [@media(hover:none)]:before:-left-2 [@media(hover:none)]:before:content-[''] ${
+const saveButtonClass = (saved: boolean) =>
+  `text-[0.8125rem] font-semibold pl-2.5 pr-3 @lg:px-2 @2xl:pl-2.5 @2xl:pr-3 py-1.5 [@media(hover:none)]:py-2.5 gap-1.5 rounded-full flex items-center self-stretch shrink-0 ${
     saved
-      ? "bg-blue-100 dark:bg-blue-500/25 text-blue-600 dark:text-blue-400"
-      : // `disabled:` (saved state still loading): stay hidden rather than flash at the button's disabled opacity.
-        "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-blue-50 dark:hover:bg-blue-500/15 hover:text-blue-600 dark:hover:text-blue-400 opacity-0 scale-90 group-hover/card:opacity-100 group-hover/card:scale-100 focus-visible:opacity-100 focus-visible:scale-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:scale-100 disabled:opacity-0! motion-reduce:scale-100"
+      ? "text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
   }`;
 
 /**
- * The bookmark inside the Save corner, centred on the quarter-circle's
- * visual centre. Saving fills it from the bottom up; unsaving drains it
- * faster. Only a toggle made after the saved state has loaded animates, so
- * cards that are already saved don't all fill in on page load. The fill is
- * a transition (not keyframes), so rapid toggles reverse from where they
- * are. Reduced motion: a plain crossfade.
+ * The bookmark inside the Save button. Saving fills it from the bottom up;
+ * unsaving drains it faster. Only a toggle made after the saved state has
+ * loaded animates, so cards that are already saved don't all fill in on page
+ * load. The fill is a transition (not keyframes), so rapid toggles reverse
+ * from where they are. Reduced motion: a plain crossfade.
  */
-function SaveCornerIcon({ saved, ready }: { saved: boolean; ready: boolean }) {
+function SaveIcon({ saved, ready }: { saved: boolean; ready: boolean }) {
   const reduceMotion = useReducedMotion();
   // Derived from the previous render: was this change a toggle the user just made?
   const [seen, setSeen] = useState({ saved, ready, animate: false });
@@ -618,9 +606,9 @@ function SaveCornerIcon({ saved, ready }: { saved: boolean; ready: boolean }) {
         transition: seen.animate ? `clip-path ${saved ? SAVE_FILL : SAVE_DRAIN}` : "none",
       };
   return (
-    <span aria-hidden className="absolute right-[5px] top-[5px] block h-4 w-4">
-      <Bookmark className="absolute inset-0 h-4 w-4" strokeWidth={2} />
-      <Bookmark className="absolute inset-0 h-4 w-4" strokeWidth={2} fill="currentColor" style={fillStyle} />
+    <span aria-hidden className="relative block h-3.5 w-3.5 shrink-0">
+      <Bookmark className="absolute inset-0 h-3.5 w-3.5" strokeWidth={2} />
+      <Bookmark className="absolute inset-0 h-3.5 w-3.5" strokeWidth={2} fill="currentColor" style={fillStyle} />
     </span>
   );
 }
@@ -655,7 +643,7 @@ export function TrialCardSkeleton() {
             <div className={`${bar} h-6 w-14`} />
             <div className={`${bar} h-3 w-24`} />
           </div>
-          <div className={`${bar} h-8 w-48 rounded-full`} />
+          <div className={`${bar} h-8 w-64 rounded-full`} />
         </div>
       </div>
     </div>
