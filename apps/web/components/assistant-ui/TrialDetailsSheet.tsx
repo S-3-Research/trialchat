@@ -12,7 +12,9 @@ import { ScrollRow } from "@/components/ui/ScrollRow";
 import { ToastScope, ToastSlot } from "@/components/ui/Toast";
 import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
-import { EligibilityText, abbreviatePhase, abbreviateStatus } from "./TrialCard";
+import { phaseEntry } from "@/lib/glossary";
+import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
+import { EligibilityText, InterventionTerms, abbreviatePhase, abbreviateStatus, formatPhase } from "./TrialCard";
 import { PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
 import { GlassDock } from "./AskInput";
 import { useMobileDock } from "@/components/MobileDock";
@@ -290,10 +292,20 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
   const phase = t.phases?.[0];
   // The four things people compare first, as large tiles.
   const tiles = ([
-    ["Nearest site", nearest?.distance_miles != null ? `${nearest.distance_miles} mi` : nearest ? formatPlace(nearest) : undefined, nearest?.distance_miles != null ? formatPlace(nearest) : undefined],
-    ["Ages", ages, ages ? "years" : undefined],
-    ["Phase", phase && /\d/.test(phase) ? toTitleCase(abbreviatePhase(phase)) : undefined, undefined],
-    ["Type", formatInterventions(t.intervention_types) ?? (t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined), t.intervention_types?.length && t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined],
+    ["Nearest site", nearest?.distance_miles != null ? `${nearest.distance_miles} mi` : nearest ? formatPlace(nearest) : undefined, nearest?.distance_miles != null ? formatPlace(nearest) : undefined, undefined],
+    ["Ages", ages, ages ? "years" : undefined, undefined],
+    [
+      "Phase",
+      phase && /\d/.test(phase) ? toTitleCase(abbreviatePhase(phase)) : undefined,
+      undefined,
+      phase ? <GlossaryTerm entry={phaseEntry(phase)}>{formatPhase(phase)}</GlossaryTerm> : undefined,
+    ],
+    [
+      "Type",
+      formatInterventions(t.intervention_types) ?? (t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined),
+      t.intervention_types?.length && t.study_type ? toTitleCase(t.study_type.replace(/_/g, " ")) : undefined,
+      t.intervention_types?.length ? <InterventionTerms types={t.intervention_types} /> : undefined,
+    ],
   ] as const).filter(([, value]) => value);
   const facts = ([
     ["Status", t.recruitment_status ? abbreviateStatus(t.recruitment_status) : undefined],
@@ -320,7 +332,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
               </span>
               {phase && (
                 <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
-                  {toTitleCase(abbreviatePhase(phase))}
+                  <GlossaryTerm entry={phaseEntry(phase)}>{formatPhase(phase)}</GlossaryTerm>
                 </span>
               )}
               {t.id && <span className="text-xs font-mono text-slate-400 dark:text-slate-500">{t.id}</span>}
@@ -335,10 +347,10 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
           </div>
           {tiles.length > 0 && (
             <dl className="grid grid-cols-2 @2xl:grid-cols-4 gap-3 mb-6">
-              {tiles.map(([label, value, sub]) => (
+              {tiles.map(([label, value, sub, node]) => (
                 <div key={label} className="min-w-0 rounded-2xl bg-slate-50 dark:bg-slate-800/60 px-4 py-3">
                   <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</dt>
-                  <dd className="mt-0.5 text-lg font-semibold leading-tight text-slate-900 dark:text-white truncate" title={value}>{value}</dd>
+                  <dd className="mt-0.5 text-lg font-semibold leading-tight text-slate-900 dark:text-white truncate" title={value}>{node ?? value}</dd>
                   {sub && <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400 truncate">{sub}</p>}
                 </div>
               ))}

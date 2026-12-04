@@ -14,6 +14,8 @@ import { DockChatButton } from "@/components/MobileDock";
 import { ASK_RAISED_SHADOW, ASK_ROW_CLASS, GlassDock } from "./AskInput";
 import { DOCK_PADDING_Y, PANEL_BLEED_INSET_X, PANEL_PADDING_X, scrollEdgeBorder } from "./TrialPanelShell";
 import { useScrolledPast } from "@/hooks/useScrolledPast";
+import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
+import { interventionEntry } from "@/lib/glossary";
 
 /**
  * Inline "start a search" form shown in the Trial Panel's empty state —
@@ -672,7 +674,8 @@ export function TrialSearchStartForm({
                                     onChange={() => toggleInterventionType(opt.value)}
                                     className="shrink-0 w-4 h-4 rounded accent-blue-600"
                                 />
-                                {opt.label}
+                                <span className="min-w-0 flex-1">{opt.label}</span>
+                                <GlossaryTerm variant="icon" entry={interventionEntry(opt.value)} className="-my-1 -mr-1.5" />
                             </label>
                         );
                     })}

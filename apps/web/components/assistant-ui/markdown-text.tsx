@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useRef, useState, type ComponentPropsWithoutRef } from "react";
+import { useAuiState } from "@assistant-ui/react";
 import {
   MarkdownTextPrimitive,
   unstable_memoizeMarkdownComponents as memoizeMarkdownComponents,
@@ -8,7 +9,10 @@ import {
 import remarkGfm from "remark-gfm";
 import { Maximize2, MoveHorizontal } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
 import { buildTrackedUrl } from "@/lib/trackLink";
+import { glossaryEntryByTerm } from "@/lib/glossary";
+import { GLOSSARY_ATTR, rehypeGlossary } from "@/lib/rehypeGlossary";
 import { useChatWiden } from "@/components/assistant-ui/chatLayoutContext";
 
 /**
@@ -17,11 +21,21 @@ import { useChatWiden } from "@/components/assistant-ui/chatLayoutContext";
  * Styling follows the "calm clinical assistant" design system: dark navy
  * headings, semibold field labels, thin light-gray dividers, simple
  * bullet-based metadata.
+ *
+ * Dictionary terms (lib/glossary.ts) get hover/tap explanations once the
+ * answer has finished streaming — marking them mid-stream would make
+ * underlines flicker in and out as the text grows.
  */
+const REMARK_PLUGINS = [remarkGfm];
+const REHYPE_GLOSSARY = [rehypeGlossary];
+const NO_REHYPE: typeof REHYPE_GLOSSARY = [];
+
 const MarkdownTextImpl = () => {
+  const streaming = useAuiState((s) => s.message.status?.type === "running");
   return (
     <MarkdownTextPrimitive
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={streaming ? NO_REHYPE : REHYPE_GLOSSARY}
       className="aui-md"
       components={defaultComponents}
     />
@@ -307,6 +321,16 @@ const defaultComponents = memoizeMarkdownComponents({
   em: ({ className, ...props }) => (
     <em className={cx("italic", className)} {...props} />
   ),
+  span: ({ children, ...props }) => {
+    const term = (props as Record<string, unknown>)[GLOSSARY_ATTR];
+    const entry = typeof term === "string" ? glossaryEntryByTerm(term) : undefined;
+    if (!entry) return <span {...props}>{children}</span>;
+    return (
+      <GlossaryTerm entry={entry} askText={typeof children === "string" ? children : entry.term}>
+        {children}
+      </GlossaryTerm>
+    );
+  },
   hr: ({ className, ...props }) => (
     <hr
       className={cx("my-4 border-t border-slate-200 dark:border-slate-700", className)}

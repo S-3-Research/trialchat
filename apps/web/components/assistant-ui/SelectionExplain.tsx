@@ -61,6 +61,13 @@ function scopeOf(node: Node | null): Element | null {
   return el?.closest(`[${SCOPE_ATTR}]`) ?? null;
 }
 
+/** The enabled explain target of the region containing `node` (e.g. for a glossary term's "Explain" action). */
+export function explainTargetFor(node: Node | null): ExplainTarget | undefined {
+  const scope = scopeOf(node);
+  const target = scope ? registry.get(scope)?.() : undefined;
+  return target && !target.disabled ? target : undefined;
+}
+
 function readSelection(): Anchor | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;

@@ -8,15 +8,33 @@ import { BookmarkButton, saveToggleClass } from "@/components/bookmarks/Bookmark
 import { ThinkingRing } from "@/components/ui/ThinkingRing";
 import type { AgentRoute } from "@/lib/agentRoute";
 import { hasSelectionWithin, useExplainScope } from "@/components/assistant-ui/SelectionExplain";
-import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
+import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
+import { GlossaryText } from "@/components/ui/GlossaryText";
+import { findFirstGlossaryTerms, interventionEntry, phaseEntry } from "@/lib/glossary";
+import { displayedInterventionTypes, formatAgeRange, formatIntervention, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
 
 export { toTitleCase };
+
+/** "Drug, Behavioral" with a glossary explanation on each type. */
+export function InterventionTerms({ types, max }: { types: string[] | undefined; max?: number }) {
+  return displayedInterventionTypes(types, max).map((type, i) => (
+    <span key={type}>
+      {i > 0 && ", "}
+      <GlossaryTerm entry={interventionEntry(type)}>{formatIntervention(type)}</GlossaryTerm>
+    </span>
+  ));
+}
 
 /** "phase_2_phase_3" → "Ph. 2/3"-style short form for the phase badge. */
 export function abbreviatePhase(phase: string): string {
   const nums = phase.match(/\d+/g);
   if (!nums?.length) return phase.replace(/_/g, " ");
   return `Phase ${nums.join("/")}`;
+}
+
+/** Display label for a phase: "Phase 2", "Phase 1/2", "N/A". */
+export function formatPhase(phase: string): string {
+  return /^(n\/?a|not_applicable)$/i.test(phase.trim()) ? "N/A" : toTitleCase(abbreviatePhase(phase));
 }
 
 /** Shortens verbose recruitment_status enum values for the compact badge. */
@@ -92,6 +110,9 @@ export function EligibilityText({ text, columns }: { text: string; columns?: boo
     <div className={columns ? "grid items-start gap-4 @xl:grid-cols-2" : "space-y-3"}>
       {sections.map((section, i) => {
         const isList = section.lines.some((line) => LIST_ITEM_RE.test(line));
+        const texts = section.lines.map((line) => (isList ? line.match(LIST_ITEM_RE)?.[1] ?? line : line));
+        // Dictionary terms are marked once per section.
+        const matches = findFirstGlossaryTerms(texts);
         const box = !columns
           ? undefined
           : !section.heading
@@ -113,16 +134,16 @@ export function EligibilityText({ text, columns }: { text: string; columns?: boo
             )}
             {isList ? (
               <ul className="list-disc pl-4 space-y-1">
-                {section.lines.map((line, j) => (
+                {texts.map((text, j) => (
                   <li key={j} className="leading-relaxed">
-                    {line.match(LIST_ITEM_RE)?.[1] ?? line}
+                    <GlossaryText text={text} matches={matches[j]} />
                   </li>
                 ))}
               </ul>
             ) : (
-              section.lines.map((line, j) => (
+              texts.map((text, j) => (
                 <p key={j} className="leading-relaxed">
-                  {line}
+                  <GlossaryText text={text} matches={matches[j]} />
                 </p>
               ))
             )}
@@ -263,12 +284,18 @@ export function TrialCard({
   const moreSites = (trial.locations?.length ?? 0) - 1;
   const unmet = summarizeMatch(trial).unmet;
   const statusShown = showStatus || !isRecruiting;
-  const kicker = [
-    phase ? toTitleCase(abbreviatePhase(phase)) : undefined,
-    formatInterventions(trial.intervention_types, 2) ??
-      (trial.study_type ? toTitleCase(trial.study_type.replace(/_/g, " ")) : undefined),
-    ages ? `Ages ${ages}` : undefined,
-  ].filter(Boolean);
+  const kicker = ([
+    ["phase", phase ? <GlossaryTerm entry={phaseEntry(phase)}>{formatPhase(phase)}</GlossaryTerm> : undefined],
+    [
+      "type",
+      trial.intervention_types?.length ? (
+        <InterventionTerms types={trial.intervention_types} max={2} />
+      ) : trial.study_type ? (
+        toTitleCase(trial.study_type.replace(/_/g, " "))
+      ) : undefined,
+    ],
+    ["ages", ages ? `Ages ${ages}` : undefined],
+  ] as const).filter(([, node]) => node);
 
   return (
     <div
@@ -317,10 +344,10 @@ export function TrialCard({
                 </span>
               </>
             )}
-            {kicker.map((k) => (
-              <span key={k} className="inline-flex items-center gap-x-1.5">
+            {kicker.map(([key, node]) => (
+              <span key={key} className="inline-flex items-center gap-x-1.5">
                 <span aria-hidden>·</span>
-                {k}
+                <span>{node}</span>
               </span>
             ))}
             {(asked || selected) && !isSaved && (

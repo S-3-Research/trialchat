@@ -37,11 +37,17 @@ export function formatIntervention(type: string): string {
     .join(" / ");
 }
 
-/** "Drug, Behavioral" — drops the catch-all "other" unless it's the only type. */
-export function formatInterventions(types: string[] | undefined, max = Infinity): string | undefined {
-  if (!types?.length) return undefined;
+/** The raw types worth showing: drops the catch-all "other" unless it's the only type. */
+export function displayedInterventionTypes(types: string[] | undefined, max = Infinity): string[] {
+  if (!types?.length) return [];
   const specific = types.filter((t) => t.toLowerCase() !== "other");
-  return (specific.length ? specific : types).slice(0, max).map(formatIntervention).join(", ");
+  return (specific.length ? specific : types).slice(0, max);
+}
+
+/** "Drug, Behavioral" — see `displayedInterventionTypes`. */
+export function formatInterventions(types: string[] | undefined, max = Infinity): string | undefined {
+  const shown = displayedInterventionTypes(types, max);
+  return shown.length ? shown.map(formatIntervention).join(", ") : undefined;
 }
 
 export type MatchStatus = "met" | "unmet" | "unchecked";
