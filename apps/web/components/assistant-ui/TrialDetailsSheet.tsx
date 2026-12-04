@@ -11,7 +11,7 @@ import { BarScrollIndicator } from "@/components/ui/BarScrollIndicator";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { ToastScope, ToastSlot } from "@/components/ui/Toast";
 import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
-import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, type MatchItem } from "@/lib/trialDisplay";
+import { formatAgeRange, formatInterventions, formatPlace, summarizeMatch, toTitleCase, trialSummary, type MatchItem } from "@/lib/trialDisplay";
 import { phaseEntry } from "@/lib/glossary";
 import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
 import { EligibilityText, InterventionTerms, abbreviatePhase, abbreviateStatus, formatPhase } from "./TrialCard";
@@ -260,6 +260,40 @@ function YourSituation({ t, criteria, onUpdate, checking }: {
  * the top bar can show a one-line copy instead. Keyed by trial id so its
  * toggles reset per trial.
  */
+/** The trial overview, clamped to four lines with a toggle when it runs longer. */
+function SummaryText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || expanded) return;
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+  return (
+    <div className="mt-3 max-w-[75ch]">
+      <p ref={ref} className={`whitespace-pre-line text-[0.9375rem] leading-relaxed text-slate-600 dark:text-slate-300 ${expanded ? "" : "line-clamp-4"}`}>
+        {text}
+      </p>
+      {(overflows || expanded) && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="mt-1 inline-flex items-center text-[0.8125rem] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
+        >
+          {expanded ? "Show less" : "Show more"}
+          <ChevronDown className={`w-3.5 h-3.5 ml-0.5 transition-transform ${expanded ? "rotate-180" : ""}`} strokeWidth={2} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenChange, askRow }: {
   t: Trial;
   criteria?: TrialSearchCriteria;
@@ -344,6 +378,7 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
                 {t.conditions.join(", ")}
               </p>
             ) : null}
+            <SummaryText text={trialSummary(t)} />
           </div>
           {tiles.length > 0 && (
             <dl className="grid grid-cols-2 @2xl:grid-cols-4 gap-3 mb-6">

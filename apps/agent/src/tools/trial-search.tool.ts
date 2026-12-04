@@ -190,6 +190,8 @@ type RawMatchedTrial = {
     conditions?: string[];
     phases?: string[];
     intervention_types?: string[];
+    /** Plain-language study overview (ClinicalTrials.gov briefSummary). */
+    brief_summary?: string | null;
     eligibility_summary?: string;
     min_age?: number;
     max_age?: number;
@@ -252,6 +254,7 @@ function flattenTrial(raw: RawMatchedTrial) {
     conditions: ct.conditions,
     phases: ct.phases,
     intervention_types: ct.intervention_types,
+    summary: ct.brief_summary ?? undefined,
     eligibility_summary: ct.eligibility_summary,
     min_age: ct.min_age,
     max_age: ct.max_age,

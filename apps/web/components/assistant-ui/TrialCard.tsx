@@ -11,7 +11,7 @@ import { hasSelectionWithin, useExplainScope } from "@/components/assistant-ui/S
 import { GlossaryTerm } from "@/components/ui/GlossaryTerm";
 import { GlossaryText } from "@/components/ui/GlossaryText";
 import { findFirstGlossaryTerms, interventionEntry, phaseEntry } from "@/lib/glossary";
-import { displayedInterventionTypes, formatAgeRange, formatIntervention, formatPlace, summarizeMatch, toTitleCase } from "@/lib/trialDisplay";
+import { displayedInterventionTypes, formatAgeRange, formatIntervention, formatPlace, summarizeMatch, toTitleCase, trialSummary } from "@/lib/trialDisplay";
 
 export { toTitleCase };
 
@@ -67,8 +67,8 @@ const LIST_ITEM_RE = /^(?:[-*\u2022]|\d+[.)])\s+(.*)$/;
 
 type EligibilitySection = { heading: string | null; lines: string[] };
 
-// Saved cards: the conditions line and the action buttons share one bottom row height so they centre on each other.
-const SAVED_ROW_H = "min-h-8 [@media(hover:none)]:min-h-10";
+// Bottom action-button row; the negative margin (half the row minus half a text line) centres the buttons on the summary's last line.
+const ACTION_ROW_CLS = "min-h-8 [@media(hover:none)]:min-h-10 @lg:-mb-1.5 @lg:[@media(hover:none)]:-mb-2.5";
 const MENU_ITEM_CLS =
   "flex w-full items-center gap-2 text-left px-3 py-2 [@media(hover:none)]:py-3 text-[0.8125rem] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed";
 
@@ -199,7 +199,7 @@ export function TrialCard({
   showStatus?: boolean;
   /** `saved` mode: e.g. "Saved 2d ago", shown under the location. */
   savedLabel?: string;
-  /** `saved` mode: shown in place of the conditions line when the trial has none (e.g. legacy bookmarks without a snapshot). */
+  /** `saved` mode: shown in place of the summary when the trial has no saved details (e.g. legacy bookmarks without a snapshot). */
   note?: string;
   /** Overrides the bookmark button's own add/remove (see BookmarkButton's `onToggle`). */
   onBookmarkToggle?: (next: boolean) => void;
@@ -300,7 +300,7 @@ export function TrialCard({
   return (
     <div
       ref={setCardRef}
-      className={`group/card @container relative rounded-2xl border ${isSaved ? "flex h-full flex-col p-5" : "p-4 xl:p-5"} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] ${
+      className={`group/card @container relative rounded-2xl border flex flex-col p-5 ${isSaved ? "h-full" : ""} animate-trial-card-enter transition-[translate,box-shadow,border-color,background-color] duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 cursor-pointer hover:-translate-y-px motion-reduce:hover:translate-y-0 hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.14)] dark:hover:shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] ${
         asked || selected
           ? "border-blue-300 dark:border-blue-500/50 bg-blue-50/50 dark:bg-blue-500/10"
           : `border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600`
@@ -314,10 +314,10 @@ export function TrialCard({
       {/* Chat is answering about this trial: the shared "working on it" outline (plus the "Answering…" badge below). */}
       <ThinkingRing active={asked} />
 
-      <div className={`flex flex-col gap-3 @lg:flex-row @lg:gap-5 ${isSaved ? "flex-1" : ""}`}>
+      <div className="flex flex-1 flex-col gap-3 @lg:flex-row @lg:gap-5">
         {/* What it is */}
-        <div className={`flex-1 min-w-0 ${isSaved ? "flex flex-col" : ""}`}>
-          <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${isSaved ? "mb-2" : "mb-1"} text-[0.8125rem] text-slate-500 dark:text-slate-400`}>
+        <div className="flex flex-1 min-w-0 flex-col">
+          <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mb-2 text-[0.8125rem] text-slate-500 dark:text-slate-400`}>
             {isSaved ? (
               <span
                 aria-hidden
@@ -364,15 +364,14 @@ export function TrialCard({
           >
             {trial.title ?? "Untitled trial"}
           </h3>
-          {trial.conditions?.length ? (
-            <p className={`cursor-text text-sm text-slate-500 dark:text-slate-400 truncate ${isSaved ? `mt-auto pt-1 ${SAVED_ROW_H} flex items-center` : "mt-1"}`}>
-              <span className="text-slate-400 dark:text-slate-500">Conditions:&nbsp;</span>
-              <span className="truncate">{trial.conditions.join(", ")}</span>
-            </p>
-          ) : isSaved ? (
-            // Always reserve the line so every saved card has the same height.
-            <p className={`mt-auto pt-1 text-sm text-slate-400 dark:text-slate-500 truncate ${SAVED_ROW_H} flex items-center`}>{note ?? "\u00a0"}</p>
-          ) : null}
+          {/* Pinned to the bottom so its last line lines up with the action buttons; saved cards reserve both lines for equal heights. */}
+          <p
+            className={`mt-auto pt-2 max-w-[75ch] cursor-text text-sm leading-5 line-clamp-2 ${note ? "text-slate-400 dark:text-slate-500" : "text-slate-500 dark:text-slate-400"} ${
+              isSaved ? "min-h-[calc(2lh+0.5rem)]" : ""
+            }`}
+          >
+            {note ?? trialSummary(trial)}
+          </p>
           {unmet.length > 0 && (
             <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
               {unmet.map((i) => (
@@ -453,7 +452,8 @@ export function TrialCard({
             )}
           </div>
           {/* Bookmark snapshots keep Ask but never mutate live bookmarks. */}
-          <div className={`flex items-center gap-1 ${isSaved ? SAVED_ROW_H : ""}`}>
+          {/* Wide: nudged down so the buttons centre on the summary's last line rather than its bottom edge. */}
+          <div className={`flex items-center gap-1 ${ACTION_ROW_CLS}`}>
             {trial.id && !isSnapshot && (
               <BookmarkButton
                 trial={trial}
@@ -560,7 +560,7 @@ export function TrialCard({
 /**
  * Loading placeholder with the same box (border, radius, padding) and the
  * same narrow/wide `@lg` layout as TrialCard — kicker line, two-line title,
- * conditions line on the left; distance + place + action pill on the right —
+ * two-line summary on the left; distance + place + action pill on the right —
  * so swapping in real cards doesn't shift the list.
  */
 export function TrialCardSkeleton() {
@@ -568,7 +568,7 @@ export function TrialCardSkeleton() {
   return (
     <div
       aria-hidden
-      className="@container rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 p-4 xl:p-5 animate-pulse motion-reduce:animate-none"
+      className="@container rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 p-5 animate-pulse motion-reduce:animate-none"
     >
       <div className="flex flex-col gap-3 @lg:flex-row @lg:gap-5">
         <div className="flex-1 min-w-0">
@@ -579,7 +579,8 @@ export function TrialCardSkeleton() {
           </div>
           <div className={`${bar} h-4 w-full`} />
           <div className={`${bar} h-4 w-3/4 mt-2`} />
-          <div className={`${bar} h-3.5 w-1/2 mt-2.5`} />
+          <div className={`${bar} h-3.5 w-full mt-2.5`} />
+          <div className={`${bar} h-3.5 w-2/3 mt-1.5`} />
         </div>
         <div className="shrink-0 flex items-end justify-between gap-3 @lg:w-[8.5rem] @lg:flex-col @lg:items-end">
           <div className="flex flex-col gap-1.5 @lg:items-end">

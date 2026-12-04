@@ -50,6 +50,15 @@ export function formatInterventions(types: string[] | undefined, max = Infinity)
   return shown.length ? shown.map(formatIntervention).join(", ") : undefined;
 }
 
+// TODO: remove once the trials API returns `brief_summary` (mapped to `Trial.summary`).
+const PLACEHOLDER_SUMMARY =
+  "This study is testing whether an investigational treatment is safe and helps people with this condition. Participants are followed over several visits, where the study team checks symptoms, runs routine tests, and compares results with a control group to see how well the treatment works.";
+
+/** The trial's plain-language overview, falling back to placeholder copy while the API lacks it. */
+export function trialSummary(trial: Pick<Trial, "summary">): string {
+  return trial.summary?.trim() || PLACEHOLDER_SUMMARY;
+}
+
 export type MatchStatus = "met" | "unmet" | "unchecked";
 export type MatchItem = { key: string; status: MatchStatus; label: string; text: string };
 
