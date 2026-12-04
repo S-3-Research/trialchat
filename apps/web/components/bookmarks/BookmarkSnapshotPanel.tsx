@@ -58,7 +58,7 @@ export function BookmarkSnapshotPanel({ scope, headerActions, onAsk }: {
   return (
     <div data-dock-host className="relative w-full h-full">
       <TrialPanelShell
-        title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "bookmarked" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`}
+        title={`${scope.trialIds.length} ${scope.type === "bookmark_full_snapshot" ? "saved" : "selected"} ${scope.trialIds.length === 1 ? "trial" : "trials"}`}
         ariaLabel="Trial Panel"
         count={0}
         headerActions={headerActions}

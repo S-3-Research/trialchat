@@ -12,7 +12,7 @@ import { useModeBanners } from "@/lib/modeBanners";
 export const NAV_ITEMS = [
   { href: "/", label: "Home", Icon: Home },
   { href: "/faq", label: "FAQ", Icon: CircleHelp },
-  { href: "/bookmarks", label: "Bookmarks", Icon: Bookmark },
+  { href: "/bookmarks", label: "Saved Trials", Icon: Bookmark },
   { href: "/settings", label: "Settings", Icon: Settings },
 ] as const;
 

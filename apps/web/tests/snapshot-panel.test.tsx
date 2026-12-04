@@ -24,9 +24,9 @@ describe("snapshot panel", () => {
     const fetcher = vi.spyOn(globalThis, "fetch");
     const original = JSON.stringify(scope);
     await act(async () => { root = create(<BookmarkSnapshotPanel scope={scope} onClose={() => undefined} />); });
-    expect(text()).toContain("2 bookmarked trials");
+    expect(text()).toContain("2 saved trials");
     expect(text()).toContain("These are the trials included when this conversation started.");
-    expect(text()).not.toMatch(/Remove bookmark|Edit filters|Load more|Add new bookmarks|Bookmark/);
+    expect(text()).not.toMatch(/Remove saved trial|Remove from Saved Trials|Edit filters|Load more|Add new saved|Save trial|Bookmark/);
     const cards = root.root.findAll((node) => node.type === "div" && node.props.tabIndex === 0);
     expect(cards).toHaveLength(2);
     await act(async () => { cards[0].props.onClick(); });
@@ -57,16 +57,16 @@ describe("collection change notice", () => {
     vi.stubGlobal("window", { location: { assign } });
     createThread.mockResolvedValue("new-thread");
     await act(async () => { root = create(<ThreadScopeHeader scope={scope} onViewTrials={() => undefined} />); });
-    expect(text()).toContain("Your bookmarks have changed");
+    expect(text()).toContain("Your saved trials have changed");
     const start = root.root.findAllByType("button").find((b) => b.children.join("").includes("Start a new chat"))!;
     await act(async () => { await start.props.onClick(); });
-    expect(createThread).toHaveBeenCalledWith("bookmark_full_snapshot", ["NCT00000001"], "Discuss 1 bookmarked trial", [live.bookmarks[0].trial]);
+    expect(createThread).toHaveBeenCalledWith("bookmark_full_snapshot", ["NCT00000001"], "Discuss 1 saved trial", [live.bookmarks[0].trial]);
     expect(assign).toHaveBeenCalledWith("/chat?thread=new-thread");
     expect(scope.trialIds).toHaveLength(2);
   });
   it("does not mislabel a deliberate selection as a changed collection", async () => {
     await act(async () => { root = create(<ThreadScopeHeader scope={{ ...scope, type: "bookmark_picked_snapshot" }} onViewTrials={() => undefined} />); });
-    expect(text()).not.toContain("Your bookmarks have changed");
+    expect(text()).not.toContain("Your saved trials have changed");
     expect(text()).toContain("Search for more trials");
   });
 });

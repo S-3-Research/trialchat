@@ -36,25 +36,25 @@ export function BookmarkButton({ trial, sourceThreadId, sourceSearchId, compact,
     const next = !active;
     if (onToggle) return onToggle(next);
     const ok = setBookmarked(trialId, next, toTrialSnapshot(trial), { sourceThreadId, sourceSearchId });
-    if (!ok) return notify(next ? "Couldn't save bookmark" : "Couldn't remove bookmark", { variant: "info" });
-    notify(next ? "Saved to Bookmarks" : "Removed from Bookmarks", { variant: next ? "success" : "info" });
+    if (!ok) return notify(next ? "Couldn't save trial" : "Couldn't remove trial", { variant: "info" });
+    notify(next ? "Trial saved" : "Removed from Saved Trials", { variant: next ? "success" : "info" });
   };
 
   if (pillClassName) {
     const pillClass = typeof pillClassName === "function" ? pillClassName(active) : pillClassName;
     const pill = <button type="button" disabled={!ready} aria-pressed={active}
-      aria-label={showLabel ? `${active ? "Saved" : "Save"} ${trialId}${active ? " (remove from Bookmarks)" : " to Bookmarks"}` : `${active ? "Remove bookmark for" : "Bookmark"} ${trialId}`}
+      aria-label={showLabel ? `${active ? "Saved" : "Save"} ${trialId}${active ? " (remove from Saved Trials)" : " to Saved Trials"}` : `${active ? "Remove saved trial" : "Save trial"} ${trialId}`}
       className={`${pillClass} group active:scale-95 transition-[color,background-color,transform] duration-150 disabled:opacity-40 disabled:active:scale-100 ${showLabel ? "" : "hover:brightness-95 dark:hover:brightness-125"}`}
       onClick={onClick}>
       {children}
       <Bookmark className={`${iconClassName} transition-transform duration-150 group-hover:scale-110`} fill={active ? "currentColor" : "none"} />
       {showLabel && <span className={labelClassName}>{active ? "Saved" : "Save"}</span>}
     </button>;
-    return showLabel ? pill : <Tooltip label={active ? "Remove bookmark" : "Bookmark trial"}>{pill}</Tooltip>;
+    return showLabel ? pill : <Tooltip label={active ? "Remove from Saved Trials" : "Save trial"}>{pill}</Tooltip>;
   }
 
-  const button = <Tooltip label={active ? "Remove bookmark" : "Bookmark trial"}>
-      <button type="button" disabled={!ready} aria-pressed={active} aria-label={`${active ? "Remove bookmark for" : "Bookmark"} ${trialId}`}
+  const button = <Tooltip label={active ? "Remove from Saved Trials" : "Save trial"}>
+      <button type="button" disabled={!ready} aria-pressed={active} aria-label={`${active ? "Remove saved trial" : "Save trial"} ${trialId}`}
         className={compact
           ? `rounded-full p-0.5 transition-all duration-150 hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100 ${
               active

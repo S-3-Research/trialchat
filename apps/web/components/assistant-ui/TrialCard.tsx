@@ -49,6 +49,8 @@ const LIST_ITEM_RE = /^(?:[-*\u2022]|\d+[.)])\s+(.*)$/;
 
 type EligibilitySection = { heading: string | null; lines: string[] };
 
+// Saved cards: the conditions line and the action buttons share one bottom row height so they centre on each other.
+const SAVED_ROW_H = "min-h-8 [@media(hover:none)]:min-h-10";
 const MENU_ITEM_CLS =
   "flex w-full items-center gap-2 text-left px-3 py-2 [@media(hover:none)]:py-3 text-[0.8125rem] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed";
 
@@ -287,7 +289,7 @@ export function TrialCard({
 
       <div className={`flex flex-col gap-3 @lg:flex-row @lg:gap-5 ${isSaved ? "flex-1" : ""}`}>
         {/* What it is */}
-        <div className="flex-1 min-w-0">
+        <div className={`flex-1 min-w-0 ${isSaved ? "flex flex-col" : ""}`}>
           <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${isSaved ? "mb-2" : "mb-1"} text-[0.8125rem] text-slate-500 dark:text-slate-400`}>
             {isSaved ? (
               <span
@@ -336,10 +338,13 @@ export function TrialCard({
             {trial.title ?? "Untitled trial"}
           </h3>
           {trial.conditions?.length ? (
-            <p className="mt-1 cursor-text text-sm text-slate-500 dark:text-slate-400 truncate">{trial.conditions.join(", ")}</p>
+            <p className={`cursor-text text-sm text-slate-500 dark:text-slate-400 truncate ${isSaved ? `mt-auto pt-1 ${SAVED_ROW_H} flex items-center` : "mt-1"}`}>
+              <span className="text-slate-400 dark:text-slate-500">Conditions:&nbsp;</span>
+              <span className="truncate">{trial.conditions.join(", ")}</span>
+            </p>
           ) : isSaved ? (
             // Always reserve the line so every saved card has the same height.
-            <p className="mt-1 text-sm text-slate-400 dark:text-slate-500 truncate">{note ?? "\u00a0"}</p>
+            <p className={`mt-auto pt-1 text-sm text-slate-400 dark:text-slate-500 truncate ${SAVED_ROW_H} flex items-center`}>{note ?? "\u00a0"}</p>
           ) : null}
           {unmet.length > 0 && (
             <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem] font-medium text-red-600 dark:text-red-400">
@@ -400,13 +405,18 @@ export function TrialCard({
         {/* How far + actions. A fixed right-hand column when the row is wide
             enough (so distances line up down the list), a single line below
             the text otherwise. */}
-        <div className="shrink-0 flex items-end justify-between gap-3 @lg:w-[8.5rem] @lg:flex-col @lg:items-end @lg:text-right">
+        <div className={`shrink-0 flex items-end justify-between gap-3 @lg:flex-col @lg:items-end @lg:text-right ${isSaved ? "@lg:min-w-[8.5rem]" : "@lg:w-[8.5rem]"}`}>
           <div className="min-w-0 max-w-full">
+            {/* First line, level with the status line on the left, so it sits in the same place on every card. */}
+            {savedLabel && <p className="text-[0.8125rem] text-slate-400 dark:text-slate-500">{savedLabel}</p>}
             {nearest?.distance_miles != null && (
-              <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900 dark:text-white">
-                {nearest.distance_miles}
-                <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">mi</span>
-              </p>
+              <>
+                <p className="text-xl font-semibold leading-tight tabular-nums text-slate-900 dark:text-white">
+                  {nearest.distance_miles}
+                  <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">mi</span>
+                </p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">to nearest site</p>
+              </>
             )}
             {place && <p className="text-[0.8125rem] text-slate-500 dark:text-slate-400 truncate">{place}</p>}
             {moreSites > 0 && (
@@ -414,10 +424,9 @@ export function TrialCard({
                 +{moreSites} more {moreSites === 1 ? "site" : "sites"}
               </p>
             )}
-            {savedLabel && <p className="text-xs text-slate-400 dark:text-slate-500">{savedLabel}</p>}
           </div>
           {/* Bookmark snapshots keep Ask but never mutate live bookmarks. */}
-          <div className="flex items-center gap-1">
+          <div className={`flex items-center gap-1 ${isSaved ? SAVED_ROW_H : ""}`}>
             {trial.id && !isSnapshot && (
               <BookmarkButton
                 trial={trial}

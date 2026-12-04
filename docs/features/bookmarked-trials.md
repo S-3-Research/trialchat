@@ -1,4 +1,8 @@
-# Bookmarked Trials
+# Saved Trials (bookmarks)
+
+The feature is called **Saved Trials** in the UI (menu, page title, toasts and the
+agent's links). Code, storage keys, scope types and the `/bookmarks` route keep
+the "bookmark" naming so existing saved data and URLs keep working.
 
 Entry point: `/bookmarks` (header navigation). Search results in
 `/chat` and the full-page collection reuse `TrialCard` (the collection uses

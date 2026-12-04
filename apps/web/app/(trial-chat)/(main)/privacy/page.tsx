@@ -34,7 +34,7 @@ const SECTIONS: Section[] = [
           anonymous ID so you can come back to them in your chat history.
         </li>
         <li>
-          <strong>Bookmarks, text size, and theme</strong> are stored only in your own browser.
+          <strong>Saved trials, text size, and theme</strong> are stored only in your own browser.
         </li>
         <li>
           <strong>Link clicks</strong> — when you open a trial or study-site link, we record which link was opened so we
@@ -59,7 +59,7 @@ const SECTIONS: Section[] = [
     body: (
       <ul className="list-disc space-y-1.5 pl-5">
         <li>Delete any conversation from your chat history — it is removed from our servers.</li>
-        <li>Clearing your browser&apos;s site data removes your anonymous ID, bookmarks, and settings.</li>
+        <li>Clearing your browser&apos;s site data removes your anonymous ID, saved trials, and settings.</li>
         <li>
           Please avoid typing details that identify you or someone else (names, contact information, medical record
           numbers). TrialChat doesn&apos;t need them to find studies.

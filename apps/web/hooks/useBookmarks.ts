@@ -12,7 +12,7 @@ export function useBookmarks() {
       setBookmarks(readBookmarks(localStorage, getOrCreateGuestUserId()));
       setReady(true);
       setError(undefined);
-    } catch { setError("Bookmarks could not be loaded. Check browser storage access."); }
+    } catch { setError("Saved trials could not be loaded. Check browser storage access."); }
   }, []);
   useEffect(() => {
     refresh();
@@ -34,7 +34,7 @@ export function useBookmarks() {
       window.dispatchEvent(new Event(BOOKMARK_EVENT));
       return true;
     } catch {
-      setError("Could not save your bookmark. Please try again.");
+      setError("Could not save your trial. Please try again.");
       return false;
     }
   };
@@ -42,7 +42,7 @@ export function useBookmarks() {
     try {
       restoreTrialBookmark(localStorage, bookmark);
       window.dispatchEvent(new Event(BOOKMARK_EVENT));
-    } catch { setError("Could not restore your bookmark. Please try again."); }
+    } catch { setError("Could not restore your saved trial. Please try again."); }
   };
   return { bookmarks, ready, error, refresh, setBookmarked, restoreBookmark, isTrialBookmarked: (id: string) => bookmarks.some((b) => b.trialId === id) };
 }

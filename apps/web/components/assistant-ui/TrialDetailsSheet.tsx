@@ -327,7 +327,10 @@ function DetailsBody({ t, criteria, onUpdateCriteria, checking, onTitleHiddenCha
             </div>
             <h2 ref={titleRef} className="text-xl font-bold leading-snug text-slate-900 dark:text-white">{t.title ?? "Untitled trial"}</h2>
             {t.conditions?.length ? (
-              <p className="mt-1.5 text-[0.9375rem] text-slate-500 dark:text-slate-400">{t.conditions.join(", ")}</p>
+              <p className="mt-1.5 text-[0.9375rem] text-slate-500 dark:text-slate-400">
+                <span className="text-slate-400 dark:text-slate-500">Conditions: </span>
+                {t.conditions.join(", ")}
+              </p>
             ) : null}
           </div>
           {tiles.length > 0 && (

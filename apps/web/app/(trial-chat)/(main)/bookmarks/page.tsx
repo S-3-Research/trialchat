@@ -98,18 +98,18 @@ export default function BookmarksPage() {
   const spinner = (key: string) => busy === key && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />;
 
   return <ToastScope name="bookmarks"><PageShell className={selectedIds.length || toastShown ? "pb-24" : ""}>
-    <PageHeader title="Bookmarked Trials" back={{ href: "/chat", label: "Back to chat" }}
+    <PageHeader title="Saved Trials" back={{ href: "/chat", label: "Back to chat" }}
       description={ready ? `${plural(bookmarks.length, "saved trial")}${bookmarks.length ? " · Select trials to compare, or chat about all of them." : ""}` : "\u00a0"} />
 
     {(error || actionError) && <p role="alert" className="mb-4 text-red-600">{error || actionError}</p>}
 
-    {!ready && !error && <div role="status" aria-label="Loading bookmarks" className={gridCls}>
+    {!ready && !error && <div role="status" aria-label="Loading saved trials" className={gridCls}>
       {Array.from({ length: 4 }, (_, i) => <TrialCardSkeleton key={i} />)}
     </div>}
 
     {ready && !bookmarks.length && <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 p-12 text-center">
       <h2 className="text-xl font-semibold">Keep trials you want to revisit</h2>
-      <p className="mt-2 text-slate-500 dark:text-slate-400">Bookmark a trial from your search results. It will appear here across your conversations.</p>
+      <p className="mt-2 text-slate-500 dark:text-slate-400">Save a trial from your search results. It will appear here across your conversations.</p>
       <Link href="/chat" className="inline-block mt-4 text-blue-600 dark:text-blue-400 hover:underline">Find clinical trials →</Link>
     </div>}
 
@@ -118,7 +118,7 @@ export default function BookmarksPage() {
       <div className="flex flex-wrap gap-3">
         <div className="relative basis-full sm:basis-0 sm:flex-1 sm:min-w-48">
           <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input ref={searchRef} type="search" aria-label="Search bookmarks" placeholder="Search by title, condition or NCT ID" value={query}
+          <input ref={searchRef} type="search" aria-label="Search saved trials" placeholder="Search by title, condition or NCT ID" value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); } }}
             className="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 pl-10 pr-10 text-sm placeholder:text-slate-400 [&::-webkit-search-cancel-button]:appearance-none" />
@@ -131,13 +131,13 @@ export default function BookmarksPage() {
           <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
         </div>
         <div className="relative flex-1 sm:flex-none">
-          <select aria-label="Sort bookmarks" value={sort} onChange={(e) => setSort(e.target.value)} className={selectCls}><option value="newest">Newest saved</option><option value="oldest">Oldest saved</option><option value="title">Title A–Z</option></select>
+          <select aria-label="Sort saved trials" value={sort} onChange={(e) => setSort(e.target.value)} className={selectCls}><option value="newest">Newest saved</option><option value="oldest">Oldest saved</option><option value="title">Title A–Z</option></select>
           <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button disabled={!!busy} onClick={() => start("all", bookmarks.map((b) => b.trialId), "bookmark_full_snapshot", `Discuss ${plural(bookmarks.length, "bookmarked trial")}`)}
+        <button disabled={!!busy} onClick={() => start("all", bookmarks.map((b) => b.trialId), "bookmark_full_snapshot", `Discuss ${plural(bookmarks.length, "saved trial")}`)}
           className={selectedIds.length ? btnSecondary : btnPrimary}>
           {spinner("all")}{busy === "all" ? "Starting…" : bookmarks.length === 1 ? "Chat about this trial" : `Chat about all ${bookmarks.length}`}
         </button>
@@ -150,13 +150,13 @@ export default function BookmarksPage() {
       </div>
 
       {!visible.length && <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 p-12 text-center">
-        <p className="font-medium">No bookmarks match these filters</p>
+        <p className="font-medium">No saved trials match these filters</p>
         <button onClick={clearFilters} className={`${btnSecondary} mt-4`}>Clear filters</button>
       </div>}
 
       <div className={gridCls}>{visible.map((b, index) => <div key={b.trialId}
         style={{ viewTransitionName: `bookmark-${b.trialId.replace(/[^\w-]/g, "_")}`, viewTransitionClass: "bookmark-card" } as React.CSSProperties}>
-        <TrialCard mode="saved" trial={b.trial ?? { id: b.trialId, title: b.trialId }} index={index} savedLabel={savedAgo(b.createdAt)} note={b.trial ? undefined : "No saved details (bookmarked before details were captured)"}
+        <TrialCard mode="saved" trial={b.trial ?? { id: b.trialId, title: b.trialId }} index={index} savedLabel={savedAgo(b.createdAt)} note={b.trial ? undefined : "No saved details (saved before details were captured)"}
           selected={selectedIds.includes(b.trialId)} asked={busy === `ask:${b.trialId}`} locked={!!busy} onAsked={() => undefined}
           onToggleSelect={() => toggle(b.trialId)}
           onBookmarkToggle={(next) => { if (!next) remove(b); }}

@@ -84,7 +84,7 @@ export function ThreadScopeHeader({ scope, onViewTrials }: { scope: TrialSnapsho
     setBusy(true); setError(undefined);
     try {
       const trials = bookmarks.map((b) => b.trial).filter((t) => !!t);
-      const id = await createScopedThread("bookmark_full_snapshot", currentIds, `Discuss ${currentIds.length} bookmarked ${currentIds.length === 1 ? "trial" : "trials"}`, trials);
+      const id = await createScopedThread("bookmark_full_snapshot", currentIds, `Discuss ${currentIds.length} saved ${currentIds.length === 1 ? "trial" : "trials"}`, trials);
       // Navigate to a fresh runtime, preserving the old thread and its messages.
       window.location.assign(`/chat?thread=${encodeURIComponent(id)}`);
     } catch { setBusy(false); setError("Could not create the conversation. Please try again."); }
@@ -92,12 +92,12 @@ export function ThreadScopeHeader({ scope, onViewTrials }: { scope: TrialSnapsho
   return <div className="shrink-0 mx-4 mb-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
     <div className="flex flex-wrap items-center gap-3"><strong>Discussing {scope.trialIds.length} {scope.trialIds.length === 1 ? "trial" : "trials"}</strong></div>
     {changed && <div className="mt-2 space-y-1">
-      <p>Your bookmarks have changed since this conversation started.</p>
+      <p>Your saved trials have changed since this conversation started.</p>
       <p>This conversation is still using the original {scope.trialIds.length} {scope.trialIds.length === 1 ? "trial" : "trials"}.</p>
-      {currentIds.length ? <button onClick={startNew} disabled={busy} className="text-blue-600 dark:text-blue-400 disabled:opacity-40">{busy ? "Creating conversation…" : "Start a new chat with current bookmarks"}</button> : <p>There are no current bookmarks. <Link href="/bookmarks" className="text-blue-600 dark:text-blue-400">Go to Bookmarks →</Link></p>}
+      {currentIds.length ? <button onClick={startNew} disabled={busy} className="text-blue-600 dark:text-blue-400 disabled:opacity-40">{busy ? "Creating conversation…" : "Start a new chat with current saved trials"}</button> : <p>There are no current saved trials. <Link href="/bookmarks" className="text-blue-600 dark:text-blue-400">Go to Saved Trials →</Link></p>}
     </div>}
     <div className="mt-2 flex flex-wrap gap-4 text-xs text-blue-600 dark:text-blue-400">
-      <Link href="/bookmarks">Manage bookmarks →</Link>
+      <Link href="/bookmarks">Manage saved trials →</Link>
       <a href="/chat?new=1">Search for more trials →</a>
     </div>
     {error && <p role="alert" className="mt-2 text-red-600">{error}</p>}
