@@ -2,11 +2,11 @@
 
 import type { ThreadContextScope } from "@/lib/bookmarks";
 import { BookmarkSnapshotPanel } from "@/components/bookmarks/BookmarkSnapshotPanel";
-import { routedMessage, withAgentRoute } from "@/lib/agentRoute";
+import { routedMessage, runRouteStore, withAgentRoute } from "@/lib/agentRoute";
 import { PanelLeftOpen, PanelRight, Minimize2 } from "lucide-react";
 import { PrivacyPopover } from "@/components/PrivacyPopover";
 import { ThreadNavigation, ThreadScopeHeader } from "@/components/bookmarks/ThreadScope";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AssistantRuntimeProvider, ThreadListPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import {
   unstable_createLangGraphStream,
@@ -520,7 +520,7 @@ function AssistantPanelBody({
   // into the ask bar docked under Trials, an equally comfortable way to
   // browse). Chat alone ("chat-full") is allowed but not offered: it's reached
   // by dragging the splitter all the way, a wide table's widen button, or the
-  // Education entry — matchCTA lands in "dual",
+  // Education entry — matchCTA lands in "trial-full",
   // eduCTA lands directly in "chat-full", see the `open_chat`/`open_match`
   // URL params below). Deliberately a single enum rather than independent
   // booleans so "both fullscreen at once" is structurally unrepresentable.
@@ -699,6 +699,11 @@ function AssistantPanelBody({
   // "trial-full"): "running" while a reply streams, "unread" once it
   // finished unseen; cleared on showing Chat or switching threads. Drives the
   // desktop Chat edge tab and the mobile Chat tab's dot.
+  // Trial Panel searches (the "panel_search" route) only add a templated
+  // "I found N trials" line to Chat while the results land in the list the
+  // user is already looking at — so they never mark Chat as busy or unread.
+  const runRoute = useSyncExternalStore(runRouteStore.subscribe, runRouteStore.get, () => undefined);
+  const quietRun = runRoute === "panel_search";
   const chatRunning = useAuiState((s) => s.thread.isRunning);
   const chatInView = isMobile ? mobileTab === "chat" : layoutMode !== "trial-full";
   const [chatUnread, setChatUnread] = useState(false);
@@ -706,7 +711,7 @@ function AssistantPanelBody({
   useEffect(() => {
     const finished = wasChatRunningRef.current && !chatRunning;
     wasChatRunningRef.current = chatRunning;
-    if (finished && !chatInView) setChatUnread(true);
+    if (finished && !chatInView && runRouteStore.get() !== "panel_search") setChatUnread(true);
   }, [chatRunning, chatInView]);
   useEffect(() => {
     if (chatInView) setChatUnread(false);
@@ -714,7 +719,7 @@ function AssistantPanelBody({
   useEffect(() => {
     setChatUnread(false);
   }, [activeThreadKey]);
-  const chatActivity: ChatActivity = chatInView ? null : chatRunning ? "running" : chatUnread ? "unread" : null;
+  const chatActivity: ChatActivity = chatInView ? null : chatRunning && !quietRun ? "running" : chatUnread ? "unread" : null;
   // Mirror for the mobile Trials tab: results updating / landed while the
   // user is on Chat (e.g. a search the chat just ran).
   const trialsInView = !isMobile || mobileTab === "trials";
@@ -966,7 +971,10 @@ function AssistantPanelBody({
     entryHandled.current = true;
     const url = new URL(window.location.href);
     if (url.searchParams.get("open_match") === "1" && !scope) {
+      // The homepage's "find a trial" entry lands on Trials alone (Chat
+      // folded into the docked ask bar) — the list is what they came for.
       openPanel();
+      if (!isMobile) setLayoutMode("trial-full");
       if (isClinician) setShowClinicianModal(true);
       else setShowMatchModal(true);
     } else if (url.searchParams.get("open_chat") === "1" && !scope) {

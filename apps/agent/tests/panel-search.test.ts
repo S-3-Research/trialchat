@@ -31,6 +31,6 @@ describe("panel_search (LLM-free) nodes", () => {
     expect(tool).toBeInstanceOf(ToolMessage);
     expect((tool as ToolMessage).tool_call_id).toBe(toolCall.id);
     expect((tool as ToolMessage).artifact).toMatchObject({ success: true, total: 12, trials: [{ id: "NCT1" }] });
-    expect(reply.content).toBe("I found 12 trials matching Alzheimer's disease · near 02115 · recruiting — see the Trial Panel to review them.");
+    expect(reply.content).toBe("I found 12 trials matching Alzheimer's disease · near 02115 · recruiting.");
   });
 });

@@ -71,7 +71,7 @@ function replyFor(result: Awaited<ReturnType<typeof searchTrials>>, args: TrialS
   if (!count) {
     return `I didn't find any trials matching ${filters}. Try broadening the location or condition.`;
   }
-  return `I found ${count} ${count === 1 ? "trial" : "trials"} matching ${filters} — see the Trial Panel to review them.`;
+  return `I found ${count} ${count === 1 ? "trial" : "trials"} matching ${filters}.`;
 }
 
 export async function panelSearchRunNode(state: AgentStateType) {

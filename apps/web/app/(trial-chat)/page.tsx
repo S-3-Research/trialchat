@@ -1,17 +1,30 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useFontSize } from "@/contexts/FontSizeContext";
 import { useColorScheme } from "@/contexts/ColorSchemeContext";
 import { ClinicianModal } from "@/components/ClinicianModal";
 import { buildTrackedUrl } from "@/lib/trackLink";
+import { FIND, HeadlineBubble, LEARN, LandingVariantSwitcher, LandingVariantView, PrimaryButton, SecondaryButton, TertiaryButton, VIDEO_QUESTION, useIntroVideo, type LandingVariant } from "@/components/landing/LandingVariants";
 
 export default function Home() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showClinicianModal, setShowClinicianModal] = useState(false);
+  const [variant, setVariant] = useState<LandingVariant | null>(null);
+  const { openVideo, modal: videoModal } = useIntroVideo();
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("v");
+    if (v === "a" || v === "b" || v === "c") setVariant(v);
+  }, []);
+  const changeVariant = (v: LandingVariant | null) => {
+    setVariant(v);
+    const url = new URL(window.location.href);
+    if (v) url.searchParams.set("v", v); else url.searchParams.delete("v");
+    window.history.replaceState(null, "", url);
+  };
   const { scheme, preference, setPreference } = useColorScheme();
   const isLight = scheme === 'light';
   const { fontSize, setFontSize } = useFontSize();
@@ -275,6 +288,7 @@ export default function Home() {
             </nav>
 
             {/* 3. Main Content Area */}
+            {variant ? <LandingVariantView variant={variant} isLight={isLight} /> : (
             <div className="relative z-10 flex-1 flex flex-col lg:flex-row items-end lg:items-center justify-end lg:justify-between px-6 md:px-10 lg:px-16 pb-4 md:pb-12 lg:pb-0">
                 
                 {/* Left Side: Massive Typography */}
@@ -287,17 +301,8 @@ export default function Home() {
                         Alzheimer&apos;s disease Clinical Navigator
                     </div>
 
-                    {/* Main Giant Title — screen-reader only below lg, where the nav logo already shows the brand. */}
-                    <h1 className={`max-lg:sr-only text-[length:clamp(3.5rem,8vw_+_1rem,9rem)] [@media(max-height:859px)]:text-[length:clamp(3.5rem,min(8vw_+_1rem,13vh),9rem)] leading-[0.9] tracking-tighter mix-blend-overlay opacity-90 animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-800' : 'text-slate-100'}`} style={{animationDelay: '0.25s', fontFamily: 'sans-serif'}}>
-                        <span className="font-light">trial</span><span className="font-bold">chat</span>
-                    </h1>
-                    
-                    {/* Tagline */}
-                    <p className={`hidden lg:block text-2xl [@media(max-height:859px)]:text-xl font-light max-w-lg animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-600' : 'text-slate-400'}`} style={{animationDelay: '0.4s'}}>
-                        Connecting seniors, caregivers, and clinicians to{' '}
-                        <span className={`font-medium ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>Alzheimer&apos;s research</span>
-                        {' '}with clarity and compassion.
-                    </p>
+                    {/* Headline, spoken by TrialChat as a chat bubble (the page's H1). Screen-reader only below lg, where the card repeats it. */}
+                    <HeadlineBubble isLight={isLight} className="max-lg:sr-only max-w-2xl" />
 
                     {/* Footer / Credits (Desktop Position) */}
                     <p className={`hidden lg:block pt-2 text-xs font-medium uppercase tracking-widest animate-custom-fade-in-up transition-colors duration-300 ${isLight ? 'text-slate-400' : 'text-slate-500'}`} style={{animationDelay: '0.55s'}}>
@@ -317,47 +322,24 @@ export default function Home() {
                         {/* Decorative blurred circle behind content */}
                         <div className="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-blue-500/30 transition-colors duration-500"></div>
 
-                        {/* Intro Text inside Card */}
-                        <div className="mb-8 relative z-10">
-                            <h2 className={`text-2xl font-bold mb-2 transition-colors duration-300 ${isLight ? 'text-slate-800' : 'text-white'}`}>Find your path.</h2>
-                            <p className={`text-sm leading-relaxed transition-colors duration-300 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                                Navigating clinical trials shouldn&apos;t be confusing. We simplify the journey for Alzheimer patients and their families.
+                        {/* Intro Text inside Card — the headline lives on the left at lg+, so repeat it here only on smaller screens */}
+                        <div className="mb-6 relative z-10">
+                            <p className={`lg:hidden mb-4 text-xl font-light leading-snug transition-colors duration-300 ${isLight ? 'text-slate-700' : 'text-slate-300'}`} aria-hidden="true">
+                                TrialChat is a personalizable, AI-powered guide to learning about Alzheimer&apos;s disease and finding clinical trial opportunities near you.
                             </p>
+                            <h2 className={`text-sm font-semibold uppercase tracking-widest transition-colors duration-300 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Where would you like to start?</h2>
                         </div>
 
-                        {/* CTA Button Area */}
-                        <div className="relative z-10 flex flex-col gap-3">
-                            {/* Button 1: Learn about Alzheimer's disease — black CTA, goes to chat with intake form shown (if not already seen) */}
-                            <Link href="/chat?skip_intake=0&open_match=0&open_chat=1" className="w-full block group/btn relative overflow-hidden rounded-xl bg-gradient-to-r from-slate-200 to-slate-400 p-[1px] focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-900">
-                                <div className="relative h-full w-full rounded-xl bg-slate-900 max-[359px]:px-3 px-4 sm:px-6 py-4 transition-all group-hover/btn:bg-slate-800">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="min-w-0 truncate font-semibold text-slate-200 group-hover/btn:text-white transition-colors">
-                                            <span className="sm:hidden">Learn about Alzheimer&apos;s</span>
-                                            <span className="hidden sm:inline">Learn about Alzheimer&apos;s disease</span>
-                                        </span>
-                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="shrink-0 w-4 h-4 text-slate-200 group-hover/btn:translate-x-1 transition-transform">
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                                        </svg>
-                                    </div>
-                                </div>
-                            </Link>
+                        {/* CTA Area — finding a trial is the primary path, learning about AD secondary, the intro video tertiary — equal size, different weight */}
+                        <div className="relative z-10 flex flex-col">
+                            <p className={`mb-2 text-base leading-snug transition-colors duration-300 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{FIND.question}</p>
+                            <PrimaryButton cta={FIND} equalHeight />
 
-                            {/* Button 2: Match me to Trials — blue shimmer */}
-                            <div className="shimmer-border-btn transition-transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-blue-500/25">
-                                <Link
-                                    href="/chat?skip_intake=1&open_match=1"
-                                    className={`flex items-center justify-between w-full py-4 max-[359px]:px-3 px-4 sm:px-6 rounded-[10px] transition-colors focus:outline-none ${isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#0f1623] hover:bg-slate-800'}`}
-                                >
-                                    <span className="flex items-center gap-2 font-semibold">
-                                        <span className={`bg-gradient-to-r bg-clip-text text-transparent ${isLight ? 'from-blue-600 to-sky-500' : 'from-blue-400 to-sky-300'}`}>
-                                            Match me to trials
-                                        </span>
-                                    </span>
-                                    <svg className={`w-4 h-4 fill-current ${isLight ? 'text-blue-500' : 'text-blue-400'}`} viewBox="0 0 24 24">
-                                        <path d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                                    </svg>
-                                </Link>
-                            </div>
+                            <p className={`mt-5 mb-2 text-base leading-snug transition-colors duration-300 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{LEARN.question}</p>
+                            <SecondaryButton cta={LEARN} equalHeight />
+
+                            <p className={`mt-5 mb-2 text-base leading-snug transition-colors duration-300 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>{VIDEO_QUESTION}</p>
+                            <TertiaryButton isLight={isLight} onClick={openVideo} />
 
                             {/* Button 3: Use as a clinician — hidden, kept for future re-enable */}
                             {false && (
@@ -413,6 +395,7 @@ export default function Home() {
                 </div>{/* end outer card wrapper */}
 
             </div>
+            )}
 
             {/* Decorative Elements */}
             <div className="absolute top-0 left-1/3 w-[1px] h-full bg-white/5 pointer-events-none hidden lg:block"></div>
@@ -420,6 +403,9 @@ export default function Home() {
             
           </main>
       </div>
+
+      {!variant && videoModal}
+      <LandingVariantSwitcher current={variant} onChange={changeVariant} />
 
       {showClinicianModal && (
         <ClinicianModal onClose={() => setShowClinicianModal(false)} />
