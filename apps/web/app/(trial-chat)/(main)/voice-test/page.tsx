@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { VoiceInputButton } from "@/components/VoiceInputButton";
 import { VoiceInputButtonWhisper } from "@/components/VoiceInputButtonWhisper";
 import DevGate from "@/components/DevGate";
+import { PageShell } from "@/components/page/Page";
 
 function VoiceTestPageInner() {
   const [webSpeechTranscript, setWebSpeechTranscript] = useState("");
@@ -38,8 +39,8 @@ function VoiceTestPageInner() {
   };
 
   return (
-    <div className="min-h-dvh bg-gray-50 dark:bg-gray-900 p-8">
-      <div className="max-w-4xl mx-auto">
+    <PageShell>
+      <div>
         <h1 className="text-3xl font-bold mb-8 text-gray-900 dark:text-white">
           Voice Input Comparison: Web Speech API vs Whisper
         </h1>
@@ -202,7 +203,7 @@ function VoiceTestPageInner() {
           </div>
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }
 

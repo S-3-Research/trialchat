@@ -92,13 +92,13 @@ const SECTIONS: Section[] = [
 
 export default function PrivacyPage() {
   return (
-    <PageShell>
+    <PageShell width="narrow">
       <PageHeader
         title="Privacy"
         description="TrialChat works without an account. Here's exactly what we keep and what we don't."
         back={{ href: "/", label: "Back to home" }}
       />
-      <div className="mx-auto flex max-w-3xl flex-col gap-8">
+      <div className="flex flex-col gap-8">
         {SECTIONS.map((section) => (
           <section key={section.heading}>
             <SectionHeading>{section.heading}</SectionHeading>

@@ -15,14 +15,40 @@ export const btnPrimary = `${btn} h-10 px-4 ${primaryColors}`;
 export const fieldCls = "h-10 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-base md:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 aria-invalid:border-red-400 dark:aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/30";
 export const cardCls = "rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900";
 
-export function PageShell({ children, className = "" }: { children: ReactNode; className?: string }) {
+/**
+ * Content measure inside the page frame. The frame (`page-container`) always matches the
+ * Header, so wide pages line up with the logo; the narrow measure is centered in the frame
+ * (title included) so its margins stay symmetric.
+ * - wide: grids, multi-column layouts, tables, media (default)
+ * - narrow: forms, settings and long-form text (768px, centered)
+ * Don't add your own `mx-auto max-w-*` wrapper in a page; pick a width here instead.
+ * Modals use their own sizes: `max-w-sm` for confirmations, `max-w-md` for forms.
+ */
+export type PageWidth = "wide" | "narrow";
+
+const PAGE_WIDTH: Record<PageWidth, string> = {
+  wide: "",
+  narrow: "mx-auto max-w-3xl",
+};
+
+export function PageShell({
+  children,
+  className = "",
+  width = "wide",
+}: {
+  children: ReactNode;
+  className?: string;
+  width?: PageWidth;
+}) {
   // The inner `w-screen` layer sizes against the viewport rather than the scroller,
   // so a classic (non-overlay) scrollbar doesn't shift the content off the header's edges.
   return (
     <div className="flex-1 overflow-y-auto py-8 text-slate-800 dark:text-slate-100">
       <div className="overflow-x-clip">
         <div className="w-screen">
-          <div className={`page-container ${className}`}>{children}</div>
+          <div className={`page-container ${className}`}>
+            {width === "wide" ? children : <div className={PAGE_WIDTH[width]}>{children}</div>}
+          </div>
         </div>
       </div>
     </div>
