@@ -1,0 +1,26 @@
+{
+  "name": "@acadia/recorder-react",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React hooks for @acadia/recorder-core. Headless: bring your own UI.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@acadia/recorder-core": "*",
+    "rrweb": "^2.3.1"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "react": "^19.2.0",
+    "typescript": "^5",
+    "vitest": "^2.1.9"
+  }
+}

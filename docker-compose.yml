@@ -12,6 +12,8 @@ services:
     volumes:
       - ./apps/web:/repo/apps/web
       - ./packages/shared-types:/repo/packages/shared-types
+      - ./packages/recorder-core:/repo/packages/recorder-core
+      - ./packages/recorder-react:/repo/packages/recorder-react
       - web_node_modules:/repo/apps/web/node_modules
     depends_on:
       - agent

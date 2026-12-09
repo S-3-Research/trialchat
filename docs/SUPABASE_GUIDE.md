@@ -9,6 +9,11 @@ persistence. Configure `NEXT_PUBLIC_SUPABASE_URL` and the server-only
 - Link tracking: `/api/track-link` writes `trialchat_link_events`.
 - Administration: `/api/link-events` and `/api/link-events/export` require
   `ADMIN_PASSWORD`; see `supabase-trialchat-link-events.sql`.
+- User-testing recordings: participants open a signed invite (`/ut/<token>`),
+  give consent and are recorded (DOM replay + microphone) across the app until
+  they end the session. Metadata lives in `ut_recordings`, data in the private
+  `recordings` Storage bucket; review at `/admin/user-testing`. Requires
+  `RECORDING_SIGNING_SECRET`; see `supabase-ut-recordings.sql`.
 - Profile and intake migration endpoints are retained, but signed-in profile
   access is unavailable until an authentication mechanism is restored.
 - Current guest chat preferences are stored in the browser.

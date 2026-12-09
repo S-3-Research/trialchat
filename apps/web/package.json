@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@acadia/recorder-core": "*",
+    "@acadia/recorder-react": "*",
     "@acadia/shared-types": "*",
     "@assistant-ui/react": "^0.15.19",
     "@assistant-ui/react-langgraph": "^0.14.27",

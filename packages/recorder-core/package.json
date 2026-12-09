@@ -1,0 +1,20 @@
+{
+  "name": "@acadia/recorder-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-agnostic session recorder: DOM events (rrweb) + microphone audio on a shared clock.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "rrweb": "^2.3.1"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^2.1.9"
+  }
+}

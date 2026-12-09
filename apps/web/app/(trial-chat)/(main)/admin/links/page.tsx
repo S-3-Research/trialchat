@@ -1,88 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
-
-const SESSION_KEY = "admin_authed";
-const PASSWORD_KEY = "admin_password";
-
-function AdminLogin({ onSuccess }: { onSuccess: (password: string) => void }) {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await fetch("/api/admin-auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        sessionStorage.setItem(SESSION_KEY, "1");
-        sessionStorage.setItem(PASSWORD_KEY, password);
-        onSuccess(password);
-      } else {
-        setError(data.error ?? "Incorrect password");
-        setPassword("");
-        inputRef.current?.focus();
-      }
-    } catch {
-      setError("Network error");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div className="h-full w-full flex items-center justify-center">
-      <div className="w-full max-w-sm px-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-8 shadow-sm">
-          <div className="mb-6 text-center">
-            <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 mb-3">
-              <svg className="w-5 h-5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-            </div>
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-white">Admin Access</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Enter password to continue</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <input
-              ref={inputRef}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              autoComplete="current-password"
-              className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-blue-500/40 transition"
-            />
-            {error && (
-              <p className="text-xs text-red-500 dark:text-red-400">{error}</p>
-            )}
-            <button
-              type="submit"
-              disabled={loading || !password}
-              className="w-full rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium py-2.5 transition-colors"
-            >
-              {loading ? "Verifying…" : "Sign in"}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
-}
+import { useState, useEffect, useCallback } from "react";
+import { PageShell } from "@/components/page/Page";
+import { useAdmin } from "../_components/AdminGate";
 
 interface DailyPoint {
   date: string;
@@ -275,18 +195,8 @@ function DownloadModal({ password, onClose }: { password: string; onClose: () =>
   );
 }
 
-export default function AdminPage() {
-  const [authed, setAuthed] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [password, setPassword] = useState("");
-
-  useEffect(() => {
-    const storedAuthed = sessionStorage.getItem(SESSION_KEY) === "1";
-    const storedPassword = sessionStorage.getItem(PASSWORD_KEY) ?? "";
-    setAuthed(storedAuthed && !!storedPassword);
-    setPassword(storedPassword);
-    setAuthChecked(true);
-  }, []);
+export default function LinkTrackingPage() {
+  const { password } = useAdmin();
 
   const [days, setDays] = useState<DayOption>(30);
   const [includeTest, setIncludeTest] = useState(false);
@@ -312,14 +222,8 @@ export default function AdminPage() {
   }, [days, includeTest, password]);
 
   useEffect(() => {
-    if (authed) fetchData();
-  }, [fetchData, authed]);
-
-  // Not yet checked (SSR → client hydration)
-  if (!authChecked) return null;
-
-  // Show login if not authenticated
-  if (!authed) return <AdminLogin onSuccess={(pwd) => { setPassword(pwd); setAuthed(true); }} />;
+    fetchData();
+  }, [fetchData]);
 
   const maxDaily = data ? Math.max(...data.daily.map((d) => d.count), 1) : 1;
   const dailyTickValues = Array.from(
@@ -331,21 +235,12 @@ export default function AdminPage() {
   const maxIntent = data ? Math.max(...Object.values(data.byIntent ?? {}), 1) : 1;
 
   return (
-    <div className="h-full w-full overflow-y-auto custom-scrollbar scroll-mask">
-      <div className="mx-auto max-w-4xl px-6 py-10">
+    <PageShell>
+      <div>
 
         {/* ── Header ── */}
         <div className="mb-8 flex items-end justify-between gap-4">
           <div>
-            <Link
-              href="/"
-              className="mb-3 inline-flex items-center text-xs text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors"
-            >
-              <svg className="mr-1.5 h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-              Back
-            </Link>
             <h1 className="text-2xl font-bold text-slate-800 dark:text-white">
               Link Analytics
             </h1>
@@ -622,6 +517,6 @@ export default function AdminPage() {
       </div>
 
       {showDownloadModal && <DownloadModal password={password} onClose={() => setShowDownloadModal(false)} />}
-    </div>
+    </PageShell>
   );
 }
